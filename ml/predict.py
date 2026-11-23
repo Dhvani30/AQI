@@ -1,4 +1,4 @@
-"""Inference helper for the selected packaged 24-hour AQI forecaster."""
+"""Forecast the next 24 hours; inputs are station_id/as_of plus cleaned station history, scaler and packaged weights, output is UTC timestamps with AQI values or an error."""
 from __future__ import annotations
 
 import json

@@ -1,4 +1,4 @@
-"""Audit station coverage and measurement completeness in cleaned OpenAQ data."""
+"""Audit cleaned OpenAQ coverage by station; input is data/processed/train_clean.csv, output is docs/station_audit.md."""
 from __future__ import annotations
 
 import random
@@ -19,7 +19,7 @@ MEASUREMENTS = ("pm25", "pm10", "no2", "o3", "co", "temperature", "humidity", "w
 
 
 def progress(message: str) -> None:
-    print(f"[05_station_audit] {message}", flush=True)
+    print(f"[02a_station_audit] {message}", flush=True)
 
 
 def longest_true_run(values: np.ndarray) -> int:

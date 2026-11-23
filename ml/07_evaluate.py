@@ -1,4 +1,4 @@
-"""Evaluate trained 24-hour AQI forecasters, package the selected model, and forecast examples."""
+"""Evaluate saved sequence models using validation and test NPZs; outputs are metrics, plots, reports, forecast examples, and a final package."""
 from __future__ import annotations
 
 import json

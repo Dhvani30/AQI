@@ -1,4 +1,4 @@
-"""Resumable OpenAQ v3 hourly collection in fixed 14-day windows."""
+"""Download hourly OpenAQ station data; inputs are API credentials and request settings, outputs are raw/hourly CSVs plus progress and failure JSON in data/raw/."""
 
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone

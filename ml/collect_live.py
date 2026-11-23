@@ -1,4 +1,4 @@
-"""Collect one real live reading per hour and append it via backend storage."""
+"""Collect real app AQI/weather/traffic readings through backend services; input is configured API/storage access, outputs are stored live rows and a rotating collector log."""
 
 import asyncio
 from contextlib import redirect_stdout

@@ -1,4 +1,4 @@
-"""Exploratory analysis plots and data-based findings for cleaned AQI data."""
+"""Analyze cleaned training/live CSVs; outputs are EDA PNG plots under ml/outputs/plots/ and computed findings in docs/eda_findings.md."""
 from __future__ import annotations
 
 import random

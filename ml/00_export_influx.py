@@ -1,4 +1,4 @@
-"""Export recorded environmental readings from the project's InfluxDB bucket."""
+"""Export app readings from configured InfluxDB; inputs are backend .env settings and bucket records, output is data/raw/environmental_data.csv."""
 
 from pathlib import Path
 import os

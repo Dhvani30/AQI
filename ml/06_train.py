@@ -1,4 +1,4 @@
-"""Train an LSTM or GRU sequence forecaster using train and validation only."""
+"""Train an LSTM or GRU using sequence train/validation NPZs; outputs are checkpoints, epoch logs, and loss plots under ml/outputs/."""
 from __future__ import annotations
 
 import argparse

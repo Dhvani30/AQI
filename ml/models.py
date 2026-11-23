@@ -1,4 +1,4 @@
-"""Compact recurrent forecasters that map a 24-step history to 24 AQI forecasts."""
+"""Define LSTM and GRU modules; input is a (batch, 24, features) tensor and output is a (batch, 24) scaled AQI forecast tensor."""
 from __future__ import annotations
 
 import torch

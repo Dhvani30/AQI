@@ -1,4 +1,4 @@
-"""Profile and clean the OpenAQ training and app live datasets."""
+"""Profile and clean OpenAQ training and app live CSVs; inputs are data/raw files and outputs are cleaned CSVs plus dataset and cleaning reports."""
 from __future__ import annotations
 
 import subprocess

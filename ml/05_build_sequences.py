@@ -1,4 +1,4 @@
-"""Create non-imputed multivariate hourly sequences for LSTM/GRU experiments."""
+"""Build 24-hour train/validation/test sequences; input is train_clean.csv, outputs are feature-set NPZ files, scalers, and sequence configuration."""
 from __future__ import annotations
 
 import json

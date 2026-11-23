@@ -1,4 +1,4 @@
-"""Build leakage-aware hourly forecasting datasets from cleaned data."""
+"""Build chronological forecasting tables; inputs are cleaned training/live CSVs, outputs are processed splits, scalers, feature metadata, and docs/ml_preprocessing.md."""
 from __future__ import annotations
 
 import json

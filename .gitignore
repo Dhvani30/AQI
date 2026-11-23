@@ -19,6 +19,7 @@ backend/users.db-*
 *.sqlite
 *.sqlite3
 __pycache__/
+*.pyc
 *.py[cod]
 *$py.class
 .pytest_cache/
@@ -51,6 +52,8 @@ pnpm-debug.log*
 
 # Local screenshots and review artifacts
 screenshots/
+.ipynb_checkpoints/
+_to_delete/
 
 # IDE and operating system files
 .idea/

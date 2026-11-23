@@ -9,7 +9,7 @@
 - Nombre detectado: Proyecto sin nombre detectado
 - Descripcion detectada: Sin descripcion detectada
 - Version del proyecto: sin version detectada
-- Actualizado por Codex Gestion: 11/23/2026, 2:33:19 PM
+- Actualizado por Codex Gestion: 11/23/2026, 2:38:25 PM
 - Motivo: Actualizacion manual
 - Extension: Codex Gestion v1.0.4
 
@@ -17,29 +17,30 @@
 
 - Cuenta activa al generar este contexto: dkm12305@gmail.com
 - Estado de sesion: ok - Sesion validada por Codex CLI.
-- 30 d quota: 76% disponible; se renueva Tue, Dec 22, 11:34 PM (in 29 d 9 h)
+- 30 d quota: 74% disponible; se renueva Tue, Dec 22, 11:34 PM (in 29 d 8 h)
 - Plan local observado: FREE (observed local data)
 - Estrategia segun plan: Starter plan - Wait for reset or upgrade
-- Ultimo dato local de Codex: 11/23/2026, 2:33:19 PM
+- Ultimo dato local de Codex: 11/23/2026, 2:38:01 PM
 - Sesiones locales activas detectadas: 0
-- Contexto usado del chat actual: 24%
+- Contexto usado del chat actual: 37%
 
 ### Estado Git al generar contexto
 
 - Rama/estado: ## dhvani-one-commit
-- Ultimo commit: e51b6c5 backup before ML day 1
-- Working tree: 12 cambios sin commit
-  -  M .gitignore
-  -  M requirements-ml.txt
-  - ?? .codex-gestion/
-  - ?? Modelfile
-  - ?? docs/cleaning_report.md
-  - ?? docs/context_block.md
-  - ?? docs/dataset_profile.md
-  - ?? docs/eda_findings.md
+- Ultimo commit: 964897f snapshot before cleanup
+- Working tree: 19 cambios sin commit
+  - MM .codex-gestion/PROJECT_CONTEXT.md
+  - M  .gitignore
+  - D  Modelfile
+  - A  docs/cleanup_candidates.md
+  - D  docs/context_block.md
+  - M  ml/00_download_openaq.py
+  - M  ml/00_export_influx.py
+  - M  ml/01_add_aqi_pm25.py
 
 ### Cambios recientes del repo
 
+  - 964897f snapshot before cleanup
   - e51b6c5 backup before ML day 1
   - 0ef3eab Milestone1
 

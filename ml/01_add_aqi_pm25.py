@@ -1,4 +1,4 @@
-"""Add a US EPA 2024 PM2.5 AQI target to the real OpenAQ hourly dataset."""
+"""Add the US EPA 2024 PM2.5 AQI target; input and output are data/raw/openaq_hourly.csv, with aqi_pm25 added from pm25."""
 
 from pathlib import Path
 
