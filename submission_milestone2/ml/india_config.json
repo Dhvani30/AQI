@@ -1,0 +1,32 @@
+{
+  "input_steps": 24,
+  "target_steps": 24,
+  "target_column": "aqi_pm25",
+  "splits": {
+    "train": {
+      "start_utc": "2025-02-01",
+      "end_utc": "2026-06-30",
+      "stride": 3,
+      "max_windows": 300000
+    },
+    "val": {
+      "start_utc": "2026-07-02",
+      "end_utc": "2026-09-30",
+      "stride": 6,
+      "max_windows": 60000
+    },
+    "test": {
+      "start_utc": "2026-10-02",
+      "end_utc": "2026-11-24",
+      "stride": 6,
+      "max_windows": 100000
+    }
+  },
+  "gap_hours_before_eval_splits": 24,
+  "seed": 42,
+  "feature_sets": {
+    "A": ["aqi_pm25", "hour_sin", "hour_cos", "month_sin", "month_cos"],
+    "B": ["aqi_pm25", "hour_sin", "hour_cos", "month_sin", "month_cos", "temperature", "humidity"]
+  },
+  "sampling": "stride starts first; if over cap, sample stations evenly with quota redistribution and seeded within-station sampling"
+}

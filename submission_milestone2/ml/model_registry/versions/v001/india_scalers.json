@@ -1,0 +1,67 @@
+{
+  "computed_from": "selected TRAIN windows only; population standard deviation (ddof=0)",
+  "arrays_are_scaled": false,
+  "delta_target": "each future AQI target minus last_input_aqi, pooled over all train windows and horizons",
+  "feature_sets": {
+    "A": {
+      "feature_names": [
+        "aqi_pm25",
+        "hour_sin",
+        "hour_cos",
+        "month_sin",
+        "month_cos"
+      ],
+      "feature_mean": [
+        108.97537680555556,
+        1.1920895052780152e-21,
+        -5.60587800898074e-22,
+        0.17594399816855788,
+        0.007569523154538539
+      ],
+      "feature_std": [
+        57.42303247201099,
+        0.7071067728183685,
+        0.7071067728183685,
+        0.7242651331538985,
+        0.6666531407548385
+      ],
+      "feature_values": 7200000,
+      "delta_target_mean": -0.16907069444444445,
+      "delta_target_std": 43.08352632084761,
+      "delta_target_values": 7200000
+    },
+    "B": {
+      "feature_names": [
+        "aqi_pm25",
+        "hour_sin",
+        "hour_cos",
+        "month_sin",
+        "month_cos",
+        "temperature",
+        "humidity"
+      ],
+      "feature_mean": [
+        108.54152902777778,
+        9.88454130610695e-22,
+        -4.334928508409685e-22,
+        0.1948116764763246,
+        0.005228464588589139,
+        26.17206952499764,
+        59.50194618582338
+      ],
+      "feature_std": [
+        56.1818807515759,
+        0.7071067728183614,
+        0.7071067728183614,
+        0.7208585955264895,
+        0.6651194933470274,
+        7.836186967825435,
+        25.167032000582257
+      ],
+      "feature_values": 7200000,
+      "delta_target_mean": -0.14930305555555556,
+      "delta_target_std": 42.59773156437952,
+      "delta_target_values": 7200000
+    }
+  }
+}

@@ -7,3 +7,5 @@ pyarrow==26.0.1
 joblib==1.6.0
 jupyter==1.1.1
 influxdb-client==1.50.0
+pykrige==1.7.3
+folium==1.0.0

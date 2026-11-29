@@ -47,6 +47,7 @@ def build_advisory(aqi: float, threshold: int, health_profile: dict) -> dict:
     return {
         "aqi": aqi,
         "personal_threshold": threshold,
+        "exceeds_personal_threshold": alert,
         "category": classify(aqi),
         "alert": alert,
         "advisories": advisories,

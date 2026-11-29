@@ -4,7 +4,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from db_service import test_connection
-from router import api, auth, environment, location, user
+from router import api, auth, environment, forecast, location, model_info, routes, spatial, user
+from services.forecast_service import initialize_forecast_service
 
 app = FastAPI(title="AQI prediction API")
 app.add_middleware(
@@ -18,6 +19,15 @@ app.include_router(api.router)
 app.include_router(auth.router)
 app.include_router(location.router)
 app.include_router(user.router)
+app.include_router(forecast.router)
+app.include_router(spatial.router)
+app.include_router(routes.router)
+app.include_router(model_info.router)
+
+
+@app.on_event("startup")
+def load_forecast_models_once():
+    initialize_forecast_service()
 
 
 @app.exception_handler(RequestValidationError)

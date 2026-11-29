@@ -12,7 +12,7 @@
 | Distance-aware AQI selection and IDW fallback | Partial | Implemented early using WAQI station AQIs, progressive radius search, and a confidence label; needs regional and freshness validation during Weeks 3–4. |
 | Loading, retry, provider failure, and geolocation denied states | Complete | Per-section UI states and global error boundary. |
 | Manual location search / IP comparison | Pending by plan | Deferred to Weeks 5–6; intentionally excluded. |
-| OpenAQ integration | Pending / not used | WAQI supplies current and nearby AQI station data; the proposed OpenAQ v2 endpoint is retired, and OpenAQ v3 latest values are pollutant concentrations rather than AQI. |
+| OpenAQ integration | Partial / now used for training data | OpenAQ v3 archive data is used to build the India hourly training dataset (584 retained stations, Feb 2025–Nov 2026); live AQI endpoints still use WAQI, and live OpenAQ forecasting can be slow or unavailable. |
 | Database verification report | Complete | `docs/db_verification_report.md`: PASS; 2 points found for the last 24 hours, with observed retention and fields. |
 | End-to-end API plus database write verification | Complete | `docs/e2e_test_results.md`: PASS for health, combined response keys, and a new InfluxDB point. |
 | Screenshots, demo, and commit evidence | Pending manual artifacts | See `submission/CHECKLIST.md`. |
