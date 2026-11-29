@@ -12,7 +12,7 @@ from models import GRUForecaster
 ROOT = Path(__file__).resolve().parents[1]
 SEQ = ROOT / "data" / "india" / "seq"
 FINAL = ROOT / "ml" / "outputs" / "models_india" / "final"
-REPORT = ROOT / "docs" / "interval_calibration.md"
+REPORT = ROOT / "ml" / "outputs" / "reports" / "interval_calibration.md"
 BATCH = 2048
 BANDS = [(0, 50, "0-50"), (50, 100, "51-100"), (100, 200, "101-200"), (200, float("inf"), ">200")]
 

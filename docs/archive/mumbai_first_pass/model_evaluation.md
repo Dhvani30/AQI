@@ -41,9 +41,9 @@ All rows below use the same 3,577 test windows. MAE and RMSE are in AQI units; R
 | Blend | h1-h24 mean | 20.376 | 36.314 | 0.328 |
 
 
-![Test MAE by horizon](../ml/outputs/plots/evaluation_mae_by_horizon.png)
+![Test MAE by horizon](../../../ml/outputs/plots/evaluation_mae_by_horizon.png)
 
-![Test MAE per station](../ml/outputs/plots/evaluation_mae_per_station.png)
+![Test MAE per station](../../../ml/outputs/plots/evaluation_mae_per_station.png)
 
 ### Numeric observations
 

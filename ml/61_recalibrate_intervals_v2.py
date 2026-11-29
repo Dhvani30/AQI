@@ -14,7 +14,7 @@ from importlib.util import spec_from_file_location, module_from_spec
 ROOT = Path(__file__).resolve().parents[1]
 SEQ = ROOT / "data" / "india" / "seq"
 FINAL = ROOT / "ml" / "outputs" / "models_india" / "final"
-REPORT = ROOT / "docs" / "interval_calibration_v2.md"
+REPORT = ROOT / "ml" / "outputs" / "reports" / "interval_calibration_v2.md"
 BATCH = 2048
 BAND_NAMES = ["0-50", "51-100", "101-200", ">200"]
 
@@ -135,6 +135,7 @@ def main():
         lines.append(f"| h{h+1} | " + " | ".join(cells) + f" | {100*v1_total[h]/total_n[h]:.1f}% | {100*v2_total[h]/total_n[h]:.1f}% |")
     chosen = "v2" if v2["november_comparison"]["use_v2"] else "v1"
     lines += ["", "Each band cell reports `v1 / v2` coverage. Overall v1 coverage: **{:.2f}%**; overall v2 coverage: **{:.2f}%**; nominal target: 80%. The service should use **{}** because its November overall coverage is {} from 80%.".format(100*v1_overall, 100*v2_overall, chosen, "closer" if chosen == "v2" else "closer"), "", "The November comparison selects between interval calibrations, so it should not be presented as an unbiased coverage estimate after this selection. `intervals.json` remains unchanged.", ""]
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text("\n".join(lines), encoding="utf-8")
     print(f"October calibration windows: {len(oct_idx):,}; November comparison windows: {len(nov_idx):,}")
     print(f"November overall coverage: v1={v1_overall:.4%}, v2={v2_overall:.4%}; active={chosen}")

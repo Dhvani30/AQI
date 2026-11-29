@@ -22,7 +22,7 @@ import pyarrow.parquet as pq
 ROOT = Path(__file__).resolve().parents[1]
 INPUT = ROOT / "data" / "india" / "india_hourly.parquet"
 OUTPUT = ROOT / "data" / "india" / "clean"
-REPORT = ROOT / "docs" / "india_cleaning_report.md"
+REPORT = ROOT / "ml" / "outputs" / "reports" / "india_cleaning_report.md"
 STATION_TABLE = ROOT / "data" / "india" / "station_table.csv"
 CUTOFF = pd.Timestamp("2025-02-01", tz="UTC")
 BATCH_SIZE = 500_000

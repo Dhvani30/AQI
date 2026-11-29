@@ -64,11 +64,11 @@ Plots: [test MAE by horizon](../ml/outputs/plots/india_test_mae_by_horizon.png),
 
 ## Prediction intervals
 
-The service uses residual 10th/90th percentile intervals (nominal 80%), by forecast horizon and last-input AQI band. The original validation calibration reached 74.98% overall test coverage. A later v2 calibration used October test data and was compared on disjoint November windows; November coverage changed from 73.77% (v1) to 75.20% (v2), so v2 is selected by the recorded closer-to-80% comparison. Because November selected between versions, 75.20% is not an untouched final estimate. Details: [interval_calibration.md](interval_calibration.md) and [interval_calibration_v2.md](interval_calibration_v2.md).
+The service uses residual 10th/90th percentile intervals (nominal 80%), by forecast horizon and last-input AQI band. The original validation calibration reached 74.98% overall test coverage. A later v2 calibration used October test data and was compared on disjoint November windows; November coverage changed from 73.77% (v1) to 75.20% (v2), so v2 is selected by the recorded closer-to-80% comparison. Because November selected between versions, 75.20% is not an untouched final estimate. Details: [interval_calibration.md](interval_calibration.md) and [Recalibration (v2)](interval_calibration.md#recalibration-v2).
 
 ## Spatial interpolation
 
-`GET /api/aqi/estimate` uses IDW, selected over ordinary kriging by training-CV RMSE. Training CV was 24.938 AQI RMSE for IDW and 25.523 for kriging; test RMSE was 37.425 versus 38.210. The API uses available stations within its coverage checks and returns `no_estimate` when coverage is inadequate. Confidence labels describe distance/coverage, not calibrated uncertainty. See [spatial_comparison.md](spatial_comparison.md).
+`GET /api/aqi/estimate` uses IDW, selected over ordinary kriging by training-CV RMSE. Training CV was 24.938 AQI RMSE for IDW and 25.523 for kriging; test RMSE was 37.425 versus 38.210. The API uses available stations within its coverage checks and returns `no_estimate` when coverage is inadequate. Confidence labels describe distance/coverage, not calibrated uncertainty. See [IDW vs Kriging comparison](spatial_estimation.md#idw-vs-kriging-comparison).
 
 ## Route exposure
 

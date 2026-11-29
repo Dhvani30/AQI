@@ -17,7 +17,7 @@ from models import GRUForecaster, LSTMForecaster
 ROOT = Path(__file__).resolve().parents[1]
 SEQ = ROOT / "data" / "india" / "seq"
 MODELS = ROOT / "ml" / "outputs" / "models_india"
-REPORT = ROOT / "docs" / "india_val_comparison.md"
+REPORT = ROOT / "ml" / "outputs" / "reports" / "india_val_comparison.md"
 PLOTS = ROOT / "ml" / "outputs" / "plots"
 BATCH = 2048
 HORIZONS = {"1h": 0, "3h": 2, "6h": 5, "12h": 11, "24h": 23}

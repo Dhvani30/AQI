@@ -4,17 +4,17 @@ Status reflects implementation and evidence present in the workspace, not only i
 
 | Day | Task | Status | Evidence |
 |---|---|---|---|
-| Day 1 | Acquire and summarize OpenAQ India hourly archive | Complete | [india_report.md](../data/india/india_report.md), [stations_report.md](stations_report.md) |
+| Day 1 | Acquire and summarize OpenAQ India hourly archive | Complete | [india_report.md](../data/india/india_report.md), [Stations and coverage](spatial_estimation.md#stations-and-coverage) |
 | Day 1 | Clean India hourly observations, no fill, write station partitions/table | Complete | [india_cleaning_report.md](india_cleaning_report.md) |
 | Day 1 | Document station exclusions and quality limits | Complete | [india_cleaning_report.md](india_cleaning_report.md) |
-| Day 2 | Build complete train/validation/test windows and scalers | Complete | [india_windows_report.md](india_windows_report.md) |
+| Day 2 | Build complete train/validation/test windows and scalers | Complete | [Training windows](india_cleaning_report.md#training-windows) |
 | Day 2 | Train GRU/LSTM set A/B baselines | Complete | [`run_india_stage1.bat`](../run_india_stage1.bat), `ml/outputs/models_india/*_log.csv` |
-| Day 3 | Compare validation models and simple baselines | Complete | [india_val_comparison.md](india_val_comparison.md), [`india_val_mae_by_horizon.png`](../ml/outputs/plots/india_val_mae_by_horizon.png) |
+| Day 3 | Compare validation models and simple baselines | Complete | [Validation comparison](india_model_evaluation.md#validation-comparison), [`india_val_mae_by_horizon.png`](../ml/outputs/plots/india_val_mae_by_horizon.png) |
 | Day 3 | Select/evaluate three-seed model on held-out test windows | Complete | [india_model_evaluation.md](india_model_evaluation.md), test plots in `ml/outputs/plots/` |
-| Day 3 | Calibrate and independently check prediction intervals | Partial | [interval_calibration.md](interval_calibration.md), [interval_calibration_v2.md](interval_calibration_v2.md); v2 selection uses November comparison data and observed coverage remains below 80% |
+| Day 3 | Calibrate and independently check prediction intervals | Partial | [interval_calibration.md](interval_calibration.md), [Recalibration (v2)](interval_calibration.md#recalibration-v2); v2 selection uses November comparison data and observed coverage remains below 80% |
 | Day 4 | Forecast API, archive/live recent-data provider, model fallback | Partial | [Milestone 2 API test results](milestone2_test_results.md); final suite passes; cold live request once exceeded 35 s, cached no-data response passed |
 | Day 4 | Health category guidance and personal thresholds | Complete | [Milestone 2 API test results](milestone2_test_results.md), [health service](../backend/services/health_service.py) |
-| Day 4 | Spatial interpolation endpoint and comparison | Complete | [spatial_comparison.md](spatial_comparison.md), [Milestone 2 API test results](milestone2_test_results.md) |
+| Day 4 | Spatial interpolation endpoint and comparison | Complete | [IDW vs Kriging comparison](spatial_estimation.md#idw-vs-kriging-comparison), [Milestone 2 API test results](milestone2_test_results.md) |
 | Day 4 | Route exposure, multiple alternatives, provider fallback | Partial | [route_estimator.md](route_estimator.md), [Milestone 2 API test results](milestone2_test_results.md); route cases pass, provider outage explicitly returns 502 |
 | Day 4 | Model registry and `/api/model/info` | Partial | [retraining_and_versioning.md](retraining_and_versioning.md); v001 is registered, rollback code exists, but safe live candidate promotion is gated |
 | Day 5 | Weekly incremental ingestion, rolling splits, candidate evaluation/promotion | Pending | [retraining_and_versioning.md](retraining_and_versioning.md); dry-run trains smoke candidates only and is not an evaluation |

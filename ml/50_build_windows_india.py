@@ -17,7 +17,7 @@ CONFIG_PATH = ROOT / "ml" / "india_config.json"
 INPUT_DIR = ROOT / "data" / "india" / "clean"
 OUTPUT_DIR = ROOT / "data" / "india" / "seq"
 SCALER_PATH = ROOT / "ml" / "outputs" / "india_scalers.json"
-REPORT_PATH = ROOT / "docs" / "india_windows_report.md"
+REPORT_PATH = ROOT / "ml" / "outputs" / "reports" / "india_windows_report.md"
 CHUNK_WINDOWS = 2048
 
 

@@ -37,7 +37,7 @@ Run each step after its input files exist. The download and AQI calculation are 
    & $python ml/02_clean_data.py
    ```
 
-   Reads the OpenAQ hourly file and app live CSV. Writes `train_clean.csv`, `live_clean.csv`, `docs/dataset_profile.md`, and `docs/cleaning_report.md`.
+   Reads the OpenAQ hourly file and app live CSV. Writes `train_clean.csv`, `live_clean.csv`, `docs/archive/mumbai_first_pass/dataset_profile.md`, and `docs/archive/mumbai_first_pass/cleaning_report.md`.
 
 4. **Audit station coverage**
 
@@ -45,7 +45,7 @@ Run each step after its input files exist. The download and AQI calculation are 
    & $python ml/02a_station_audit.py
    ```
 
-   Reads `data/processed/train_clean.csv`; writes `docs/station_audit.md`.
+   Reads `data/processed/train_clean.csv`; writes `docs/archive/mumbai_first_pass/station_audit.md`.
 
 5. **Explore the cleaned data**
 
@@ -86,7 +86,7 @@ Run each step after its input files exist. The download and AQI calculation are 
    & $python ml/07_evaluate.py
    ```
 
-   Selects a model using validation RMSE, evaluates the held-out test set, writes `docs/model_evaluation.md`, forecast examples, evaluation plots, metrics, and the package in `ml/outputs/models/final/`.
+   Selects a model using validation RMSE, evaluates the held-out test set, writes `docs/archive/mumbai_first_pass/model_evaluation.md`, forecast examples, evaluation plots, metrics, and the package in `ml/outputs/models/final/`.
 
 ## Separate utilities
 

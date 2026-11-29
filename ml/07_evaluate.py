@@ -245,7 +245,7 @@ def main() -> int:
               "The package contains both candidate state dictionaries; the selected checkpoint is named in seq_config.json.\n"
               "Load ml/predict.py's predict_next_24h(station_id, as_of) from the project root. It reads the cleaned training history and scaler at the paths recorded in seq_config.json.\n"
               "Input is 24 consecutive hourly values for AQI, calendar encodings, temperature and humidity; missing values or time gaps return an error. Forecast AQI outputs are in original AQI units.\n"
-              "All inference is CPU based. See metrics.json and docs/model_evaluation.md for evaluation details and limitations.\n")
+              "All inference is CPU based. See metrics.json and docs/archive/mumbai_first_pass/model_evaluation.md for evaluation details and limitations.\n")
     (FINAL_DIR / "README.txt").write_text(readme, encoding="utf-8")
 
     # Report facts and data-derived observations.
@@ -258,7 +258,7 @@ def main() -> int:
     top_stations = per_station_model.nlargest(3)
     val_start = pd.Timestamp(config["split_bounds_utc"]["val"]["start_utc"])
     test_start = pd.Timestamp(config["split_bounds_utc"]["test"]["start_utc"])
-    docs = ROOT / "docs" / "model_evaluation.md"
+    docs = ROOT / "docs" / "archive" / "mumbai_first_pass" / "model_evaluation.md"
     docs.parent.mkdir(parents=True, exist_ok=True)
     columns = list(table.columns)
     table_md = "| " + " | ".join(columns) + " |\n| " + " | ".join("---" for _ in columns) + " |\n"

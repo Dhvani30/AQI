@@ -42,4 +42,4 @@ The chronological test period, 2026-10-28 through 2026-11-18, is post-monsoon an
 ## Output files
 - Training: data\processed\train_clean.csv
 - Live: data\processed\live_clean.csv
-- Dataset profile: docs\dataset_profile.md
+- Dataset profile: docs\archive\mumbai_first_pass\dataset_profile.md

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ML = ROOT / "ml"
 OUT = ML / "outputs"
 PLOTS = OUT / "plots"
-DOC = ROOT / "docs" / "spatial_estimation.md"
+DOC = ROOT / "ml" / "outputs" / "reports" / "spatial_estimation_generated.md"
 sys.path.insert(0, str(ML))
 from spatial import haversine_km, idw_estimate
 
@@ -133,7 +133,7 @@ def main():
                         "sample_mean": mean, "stations": n_stations, "grid_points": n_grid,
                         "aqi_min": low, "aqi_max": high, "path": path.relative_to(ROOT).as_posix()})
         print(f"{label}: {hour.isoformat()}, avg AQI={actual_mean:.2f}, stations={n_stations}, grid={n_grid}, file={path}", flush=True)
-    comparison = (ROOT / "docs" / "spatial_comparison.md").read_text(encoding="utf-8")
+    comparison = (ROOT / "ml" / "outputs" / "reports" / "spatial_comparison.md").read_text(encoding="utf-8")
     # Preserve metrics tables in the generated guide so the document is a single reference.
     table_start = comparison.index("## Metrics (AQI units)")
     table_end = comparison.index("## Strengths and limits")
@@ -154,7 +154,7 @@ The map uses **{method.upper()}**, selected using training cross-validation RMSE
 
 `AQI(x) = sum_i(AQI_i / d_i^p) / sum_i(1 / d_i^p)`
 
-The selected setting is p={power}, all available stations within the 25 km coverage radius. A station within 0.1 km returns its measured value. Ordinary kriging models spatial dependence using a spherical semivariogram and solves the ordinary-kriging system for weights whose sum is one; the empirical variogram is fitted per hour from the visible readings. In the saved holdout evaluation, IDW was selected because its training CV RMSE was lower. See [spatial_comparison.md](spatial_comparison.md) for assumptions and limitations of both.
+The selected setting is p={power}, all available stations within the 25 km coverage radius. A station within 0.1 km returns its measured value. Ordinary kriging models spatial dependence using a spherical semivariogram and solves the ordinary-kriging system for weights whose sum is one; the empirical variogram is fitted per hour from the visible readings. In the saved holdout evaluation, IDW was selected because its training CV RMSE was lower. See [IDW vs Kriging comparison](spatial_estimation.md#idw-vs-kriging-comparison) for assumptions and limitations of both.
 
 ## Evaluation tables (3A and 3B)
 

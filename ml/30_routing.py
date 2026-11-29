@@ -244,7 +244,7 @@ The full first route and its segments are saved in `ml/outputs/route_example.jso
 - The public OSRM demo may throttle requests, may not support every travel profile, and does not guarantee alternatives.
 - Provider distances and times are estimates. Traffic and road conditions can change after the request.
 """
-    path = ROOT / "docs" / "routing_notes.md"
+    path = ROOT / "ml" / "outputs" / "reports" / "routing_notes.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     print(f"Wrote {path}", flush=True)

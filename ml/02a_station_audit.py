@@ -1,4 +1,4 @@
-"""Audit cleaned OpenAQ coverage by station; input is data/processed/train_clean.csv, output is docs/station_audit.md."""
+"""Audit cleaned OpenAQ coverage by station; input is data/processed/train_clean.csv, output is docs/archive/mumbai_first_pass/station_audit.md."""
 from __future__ import annotations
 
 import random
@@ -14,7 +14,7 @@ np.random.seed(RANDOM_SEED)
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUT = ROOT / "data" / "processed" / "train_clean.csv"
-OUTPUT = ROOT / "docs" / "station_audit.md"
+OUTPUT = ROOT / "docs" / "archive" / "mumbai_first_pass" / "station_audit.md"
 MEASUREMENTS = ("pm25", "pm10", "no2", "o3", "co", "temperature", "humidity", "wind_speed")
 
 

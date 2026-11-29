@@ -158,11 +158,13 @@ The strongest recommendation supported by these results is **{selected_method.up
 
 `estimate_aqi(..., method="auto")` uses the training-selected method from `ml/outputs/spatial_config.json`; it refuses to estimate with fewer than three reporting stations or when the nearest is over 25 km away. Confidence labels are distance-based coverage indicators, not calibrated prediction intervals.
 """
-    (ROOT / "docs" / "spatial_comparison.md").write_text(text, encoding="utf-8")
+    report_path = ROOT / "ml" / "outputs" / "reports" / "spatial_comparison.md"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(text, encoding="utf-8")
     print(f"train_cv: IDW {train['idw']}; ordinary kriging {train['ordinary_kriging']}", flush=True)
     print(f"test: IDW {test['idw']}; ordinary kriging {test['ordinary_kriging']}", flush=True)
     print(f"Kriging station wins on test: {wins}/{compared}; auto method={selected_method}", flush=True)
-    print("Wrote docs/spatial_comparison.md and ml/outputs/spatial_comparison_results.csv", flush=True)
+    print("Wrote ml/outputs/reports/spatial_comparison.md and ml/outputs/spatial_comparison_results.csv", flush=True)
 
 
 if __name__ == "__main__":

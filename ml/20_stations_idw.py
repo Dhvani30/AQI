@@ -20,8 +20,8 @@ from spatial import EARTH_RADIUS_KM, haversine_km, idw_estimate
 ROOT = Path(__file__).resolve().parents[1]
 INPUT = ROOT / "data" / "processed" / "train_clean.csv"
 CONFIG = ROOT / "ml" / "outputs" / "seq_config.json"
-REPORT = ROOT / "docs" / "stations_report.md"
-EVALUATION = ROOT / "docs" / "idw_evaluation.md"
+REPORT = ROOT / "ml" / "outputs" / "reports" / "stations_report.md"
+EVALUATION = ROOT / "ml" / "outputs" / "reports" / "idw_evaluation.md"
 PLOT_DIR = ROOT / "ml" / "outputs" / "plots"
 RESULTS_CSV = ROOT / "ml" / "outputs" / "idw_cv_results.csv"
 USECOLS = ["timestamp", "station_id", "station_name", "latitude", "longitude", "aqi_pm25"]
@@ -375,7 +375,7 @@ def write_evaluation(train_results, test_result, best, train_hours, test_hours, 
 
 ## Method
 
-The evaluation reads only the six columns listed in `docs/stations_report.md`, in chunks of {CHUNK_SIZE:,} rows. Time is grouped into UTC hours. Leave-one-station-out cross-validation hides each reporting station in a sampled hour and estimates its AQI from the remaining stations. Only training-period hours were used to select settings.
+The evaluation reads only the six columns listed in `docs/spatial_estimation.md#stations-and-coverage`, in chunks of {CHUNK_SIZE:,} rows. Time is grouped into UTC hours. Leave-one-station-out cross-validation hides each reporting station in a sampled hour and estimates its AQI from the remaining stations. Only training-period hours were used to select settings.
 
 Training CV bounds from saved pipeline metadata: {bounds_train['start_utc']} through {bounds_train['end_utc']}. Test bounds: {bounds_test['start_utc']} through {bounds_test['end_utc']}. A valid sampled hour has at least {MIN_STATIONS_PER_HOUR} reporting stations. Selected {len(train_hours)} training hours and {len(test_hours)} separate test hours (up to {SAMPLE_HOURS} per split; seed {SEED}).
 

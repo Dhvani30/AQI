@@ -22,8 +22,8 @@ RAW_META_PATH = ROOT / "data" / "raw" / "openaq_raw.csv"
 AQI_SCRIPT = ROOT / "ml" / "01_add_aqi_pm25.py"
 TRAIN_OUT = ROOT / "data" / "processed" / "train_clean.csv"
 LIVE_OUT = ROOT / "data" / "processed" / "live_clean.csv"
-PROFILE_OUT = ROOT / "docs" / "dataset_profile.md"
-REPORT_OUT = ROOT / "docs" / "cleaning_report.md"
+PROFILE_OUT = ROOT / "docs" / "archive" / "mumbai_first_pass" / "dataset_profile.md"
+REPORT_OUT = ROOT / "docs" / "archive" / "mumbai_first_pass" / "cleaning_report.md"
 
 POLLUTANTS = ("pm25", "pm10", "no2", "o3", "co")
 TRAIN_NUMERIC = (*POLLUTANTS, "temperature", "humidity", "wind_speed", "latitude", "longitude", "aqi_pm25")
