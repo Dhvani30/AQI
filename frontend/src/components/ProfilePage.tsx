@@ -3,10 +3,12 @@ import type { FormEvent } from 'react';
 
 import { authFetch, clearSession } from '../services/auth';
 import type { HealthProfile, UserProfile } from '../services/auth';
+import ExposureHistory from './ExposureHistory';
 
 interface ProfilePageProps {
   onLogout: () => void;
   onProfileSaved: () => void;
+  onShowMap: () => void;
 }
 
 const defaultHealthProfile: HealthProfile = {
@@ -24,7 +26,7 @@ async function responseError(response: Response): Promise<string> {
   return `Request failed with HTTP ${response.status}`;
 }
 
-export default function ProfilePage({ onLogout, onProfileSaved }: ProfilePageProps) {
+export default function ProfilePage({ onLogout, onProfileSaved, onShowMap }: ProfilePageProps) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [healthProfile, setHealthProfile] = useState<HealthProfile>(defaultHealthProfile);
   const [thresholdInput, setThresholdInput] = useState('');
@@ -171,11 +173,11 @@ export default function ProfilePage({ onLogout, onProfileSaved }: ProfilePagePro
         </form>
       </section>
 
-      <section className="panel exposure-placeholder">
-        <p className="eyebrow">COMING LATER</p>
-        <h2>Exposure history</h2>
-        <p>Personal exposure summaries are planned for Weeks 5-6.</p>
-      </section>
+      <ExposureHistory
+        personalThreshold={profile?.personal_threshold ?? null}
+        onUnauthorized={onLogout}
+        onShowMap={onShowMap}
+      />
     </div>
   );
 }

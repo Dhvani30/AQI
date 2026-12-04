@@ -1,6 +1,6 @@
 # India prediction interval calibration
 
-Intervals use the three-seed GRU B delta ensemble. Quantiles were estimated from validation residuals only (prediction minus actual), by last-input AQI band and horizon. Bands with fewer than 300 validation windows were merged with an adjacent higher band; the high-end remainder merges with the preceding band. `interval_scale=1.0`. Test data was opened once as read-only X/Y memmaps, used only to measure coverage; no tuning was performed.
+The forecast service uses `intervals.json` (v1). Intervals use the three-seed GRU B delta ensemble. Quantiles were estimated from validation residuals only (prediction minus actual), by last-input AQI band and horizon. Bands with fewer than 300 validation windows were merged with an adjacent higher band; the high-end remainder merges with the preceding band. `interval_scale=1.0`. Test data was opened once as read-only X/Y memmaps, used only to measure coverage; no tuning was performed.
 
 Nominal interval coverage is 80%. Coverage is the fraction of actual AQI values inside the clipped 10th/90th residual-quantile interval.
 
@@ -72,6 +72,6 @@ October calibration windows: **15,055**. November comparison windows: **18,645**
 | h23 | 66.4% / 75.6% (n=307) | 66.5% / 76.5% (n=4377) | 76.1% / 75.4% (n=13961) | 73.7% | 75.6% |
 | h24 | 63.2% / 79.2% (n=307) | 67.3% / 76.2% (n=4377) | 76.7% / 76.1% (n=13961) | 74.3% | 76.2% |
 
-Each band cell reports `v1 / v2` coverage. Overall v1 coverage: **73.77%**; overall v2 coverage: **75.20%**; nominal target: 80%. The service should use **v2** because its November overall coverage is closer from 80%.
+Each band cell reports `v1 / v2` coverage. Overall v1 coverage: **73.77%**; overall v2 coverage: **75.20%**; nominal target: 80%. Although v2 is closer to 80% on this comparison, it was calibrated on October test data and selected using November comparison results. Neither period is an untouched evaluation after those choices, so v2 is exploratory and is **not active in the service**.
 
-The November comparison selects between interval calibrations, so it should not be presented as an unbiased coverage estimate after this selection. `intervals.json` remains unchanged.
+The November comparison selects between interval calibrations, so it should not be presented as an unbiased coverage estimate after this selection. `intervals.json` remains the active validation-calibrated interval; its measured test coverage is 74.98%, below the nominal 80%. Improving coverage requires a new calibration and an untouched subsequent evaluation period.

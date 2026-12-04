@@ -16,3 +16,7 @@
 html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
 body { min-height: 100vh; }
 button { font: inherit; }
+
+@media (max-width: 320px) {
+  html, body, #root { min-width: 0; }
+}

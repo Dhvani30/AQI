@@ -59,6 +59,7 @@ def _route_metrics(route: dict, as_of, station_cache=None) -> dict:
         "duration_s": float(route["total_duration_s"]),
         "provider": route.get("provider", "unknown"),
         "traffic_aware": bool(route.get("traffic_aware", False)),
+        "geometry": route.get("geometry", []),
         "route_exposure_aqi_minutes": summary["route_exposure_aqi_minutes"],
         "time_weighted_mean_aqi": summary["time_weighted_mean_aqi"],
         "peak_segment_aqi": summary["peak_segment_aqi"],

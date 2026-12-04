@@ -158,6 +158,9 @@ Authentication endpoints accept JSON and return a signed JWT with the username. 
 | `PUT /users/me/health-profile` | Bearer token | Update health sensitivity and return the personal threshold. |
 | `POST /users/me/evaluate` | Bearer token | Evaluate the supplied AQI against the personal threshold. |
 | `POST /location/update` | Bearer token | Store a location-history point tagged to the authenticated account. |
+| `POST /location/exposure-history` | Bearer token | Save a current AQI sample for the signed-in user and location. |
+| `GET /location/exposure-history?days=30&limit=100&offset=0` | Bearer token | Return the user's recent AQI samples, daily summaries, and threshold statistics. `days` is bounded to 1–90 and results are paginated. |
+| `DELETE /location/exposure-history` | Bearer token | Delete only the signed-in user's saved AQI exposure samples. |
 
 JWTs use HS256 with `sub` and `exp` claims and expire 24 hours after issue. `JWT_SECRET` is loaded from `backend/.env`; configure a randomly generated secret of at least 32 bytes and keep it private. Passwords are never stored in plaintext: the service stores a Base64 encoding of a 16-byte random salt and a PBKDF2-HMAC-SHA256 derived key using 120,000 iterations. Password hashes are excluded from user responses. Existing SQLite databases are migrated by adding `password_hash` if needed.
 
@@ -182,6 +185,10 @@ The health profile uses a default alert threshold of 100 AQI, 50 for asthma sens
 - Retention: configured on the Cloud bucket; the application does not set retention.
 
 Location history is written to the `user_location_history` measurement with a `user` tag and numeric `lat` and `lon` fields. Its timestamp is UTC. Requests require a valid account token; the backend takes the tag value from the token subject.
+
+Exposure samples are stored in the `exposure_history` table in the account SQLite database. Each record contains the signed-in username, coordinates, AQI, source timestamp, location label, estimation method/confidence, and server recording time. A repeated reading for the same user, coordinates, and source timestamp updates the existing record. Samples are captured after a successful dashboard AQI lookup; this feature does not backfill older location fixes because their corresponding AQI values were not stored with the account. The profile page can filter 7-, 30-, and 90-day windows, review daily averages and individual readings, export the selected window as CSV, and clear the account's exposure records. No automatic retention cleanup is currently applied.
+
+Exposure summaries are descriptive statistics over saved AQI samples only. They are not time-weighted, do not estimate gaps between samples, and are not a personal inhaled-dose or medical-risk measurement.
 
 The database verification script queries the last 24 hours and records observed retention and field data in `docs/db_verification_report.md`.
 

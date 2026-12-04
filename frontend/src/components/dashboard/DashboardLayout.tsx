@@ -14,8 +14,8 @@ export default function DashboardLayout({ children, navigation }: DashboardLayou
         </a>
         <span className="header-indicator"><span /> LIVE</span>
       </header>
-      <main className="dashboard-content">{children}</main>
       {navigation}
+      <main className="dashboard-content">{children}</main>
       <footer className="app-footer">
         <span>Air readings can vary by station and update time.</span>
         <span>When you request a location fix, its coordinates are stored in location history.</span>

@@ -1,8 +1,10 @@
 # Spatial AQI estimation
 
+The runtime estimator uses the India station table, but the evaluation below is a historical Mumbai-area subset. It does not establish nationwide spatial accuracy; a nationwide hold-out evaluation remains outstanding.
+
 ## Stations and coverage
 
-## Source and coverage
+## Historical Mumbai-subset source and coverage
 
 Read 114,138 rows from `data/processed/train_clean.csv`, loading only `timestamp`, `station_id`, `station_name`, `latitude`, `longitude`, and `aqi_pm25` in chunks. The selected parameter assessed per station is `aqi_pm25`; other pollutant columns were not read for this report.
 

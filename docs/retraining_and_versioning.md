@@ -6,6 +6,8 @@
 
 The FastAPI forecast service reads the registry champion during startup. `GET /api/model/info` returns its version, training date, data range, metrics, and the status of every registered version. Registry operations are available in `ml/registry.py`:
 
+The service uses the package's validation-calibrated `intervals.json`. `intervals_v2.json` is not activated: it was calibrated on October test data and selected based on November comparison coverage, so its score is not an independent estimate.
+
 ```powershell
 python -c "from ml.registry import list_versions, get_champion; print(get_champion()); print(list_versions())"
 python -c "from ml.registry import rollback; print(rollback())"

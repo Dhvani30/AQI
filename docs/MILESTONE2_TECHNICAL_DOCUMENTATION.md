@@ -25,15 +25,17 @@ The API loads the champion package at startup. Forecast inputs come from either 
 
 ## Data sources and preparation
 
-The offline archive was obtained from OpenAQ v3 and aggregated to hourly observations. The cleaned project data contains 584 stations from February 2025 through November 2026. The API also has a live OpenAQ v3 path; this depends on an API key in `backend/.env` and the API's rate limits. The legacy current AQI and environmental-combined Milestone 1 endpoints continue to use their existing providers.
+The offline archive was obtained from OpenAQ v3 and aggregated to hourly observations. The cleaned project data contains 584 stations from February 2025 through November 2026. A verified rebuild of the 759 available location shards produced 6,745,409 rows across 641 stations, versus 6,515,509 rows/622 stations in the existing aggregate. The rebuilt data is staged only; cleaning, windows, scalers, and model artifacts still correspond to the existing aggregate. The API also has a live OpenAQ v3 path; this depends on an API key in `backend/.env` and the API's rate limits. The legacy current AQI and environmental-combined Milestone 1 endpoints continue to use their existing providers.
 
 Cleaning rules and station exclusions are documented in [india_cleaning_report.md](india_cleaning_report.md). The pipeline removes pre-February 2025 rows, drops `wind_speed`, converts invalid pollutant/environment values to null, removes exact stuck PM2.5 runs of 48 or more hourly readings, excludes stations by the documented sequential thresholds, and reindexes retained stations hourly. Missing observations remain missing; they are not interpolated or filled.
 
 ## Features, targets, and splits
 
-Each example uses 24 contiguous hourly inputs and predicts the next 24 hours. Feature set A contains AQI and cyclic hour/month features. Feature set B adds temperature and humidity. The final forecast uses B when weather inputs exist and set A as a fallback when they do not.
+Each example uses 24 contiguous hourly inputs and predicts the next 24 hours. Set A inputs are `aqi_pm25`, `hour_sin`, `hour_cos`, `month_sin`, and `month_cos`. Set B adds `temperature` and `humidity`. The final forecast uses B when weather inputs exist and set A as a fallback when they do not. Although PM2.5, PM10, NO2, O3, and CO observations are retained/displayed elsewhere, they are not training inputs: the aggregate does not retain per-reading units, so mixing pollutant values across sensors is not yet safe.
 
 The target is the future AQI minus the last input AQI (delta). Predictions add the last observed AQI back after inference. The window arrays are not pre-scaled; scalers were computed from train windows.
+
+The selected GRU-B training configuration uses two layers, 64 hidden units, dropout 0.2, batch size 256, Adam at learning rate 0.001, Huber loss, gradient clipping at norm 1.0, and a maximum of 30 epochs. Reduce-on-plateau uses factor 0.5 and patience 2; early stopping triggers after five unimproved validation-loss epochs. Seeds 42, 43, and 44 are averaged for the champion. Training scalers are fitted from training windows only.
 
 | Split | UTC dates | Stride | Cap |
 |---|---|---:|---:|
@@ -125,7 +127,7 @@ Set provider credentials in `backend/.env` without committing that file. Open `/
 
 - One winter/training cycle; monsoon validation and post-monsoon test do not establish year-round generalization.
 - Large errors occur in some cities and stations, including Delhi (test RMSE 63.070).
-- Intervals under-cover: selected November comparison coverage was 75.20%, below the nominal 80%.
+- Active validation-calibrated intervals under-cover: test coverage was 74.98%, below the nominal 80%. The October-calibrated v2 intervals are exploratory and are not active because November results were used to select them.
 - AQI is derived from PM2.5 using the US EPA scale; it is not a direct measurement of every pollutant or individual exposure.
 - Live OpenAQ requests can lag or take too long; one uncached request exceeded the test client's 35-second timeout, while the final cached request returned `no_forecast` successfully.
 - Public/free-tier provider limits and outages can affect live observations and routes.

@@ -12,6 +12,8 @@ export interface UserLocation {
   accuracyMode?: 'high' | 'standard' | null;
 }
 
+type LocationHandler = (location: UserLocation) => void;
+
 function describeError(error: GeolocationPositionError): string {
   if (error.code === error.PERMISSION_DENIED) {
     return 'Location permission is blocked. Allow it in your browser or device settings, then try again.';
@@ -25,7 +27,7 @@ function describeError(error: GeolocationPositionError): string {
   return 'Could not get your location. Check browser permission and device location settings, then try again.';
 }
 
-export function useGeolocation() {
+export function useGeolocation(onLocation?: LocationHandler) {
   const [location, setLocation] = useState<UserLocation | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,14 +49,16 @@ export function useGeolocation() {
 
     const onSuccess = (position: GeolocationPosition, accuracyMode: 'high' | 'standard') => {
       if (id !== requestId.current) return;
-      setLocation({
+      const currentLocation = {
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
         accuracy: position.coords.accuracy,
         timestamp: position.timestamp,
         source: 'device',
         accuracyMode,
-      });
+      } satisfies UserLocation;
+      setLocation(currentLocation);
+      onLocation?.(currentLocation);
       setLoading(false);
     };
 
@@ -83,11 +87,11 @@ export function useGeolocation() {
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     );
-  }, []);
+  }, [onLocation]);
 
   const setManualLocation = useCallback((place: { latitude: number; longitude: number; label: string }) => {
     requestId.current += 1;
-    setLocation({
+    const currentLocation = {
       latitude: place.latitude,
       longitude: place.longitude,
       accuracy: null,
@@ -95,10 +99,12 @@ export function useGeolocation() {
       source: 'manual',
       label: place.label,
       accuracyMode: null,
-    });
+    } satisfies UserLocation;
+    setLocation(currentLocation);
+    onLocation?.(currentLocation);
     setLoading(false);
     setError(null);
-  }, []);
+  }, [onLocation]);
 
   return { location, loading, error, requestLocation, setManualLocation };
 }

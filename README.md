@@ -15,7 +15,7 @@ AI-AQI is a location-aware air quality dashboard. With the user's permission, it
 - SQLite storage for account and health profile data.
 - InfluxDB Cloud storage for environmental readings and authenticated location history.
 
-Trips and Alerts are navigation placeholders and are not implemented yet. The traffic index is estimated from current speed compared with free-flow speed; it may be unavailable when the traffic provider has no usable road-segment data.
+Trips and Alerts are navigation placeholders and are not implemented yet. Traffic uses nearby TomTom road speeds when available, including local-road readings when major roads are absent. If live readings cannot be retrieved, the dashboard shows a clearly marked, low-confidence time-of-day estimate.
 
 ## Technology
 

@@ -4,6 +4,13 @@ import pyarrow.parquet as pq
 
 p = pathlib.Path("data/india/india_hourly.parquet")
 pf = pq.ParquetFile(p)
+shards = sorted(pathlib.Path("data/india/shards").glob("loc_*.parquet"))
+shard_rows = 0
+shard_stations = 0
+for shard in shards:
+    count = pq.ParquetFile(shard).metadata.num_rows
+    shard_rows += count
+    shard_stations += int(count > 0)
 names = pf.schema_arrow.names
 print("columns:", names)
 want = [c for c in ["timestamp", "station_id", "station_name", "city", "state",
@@ -37,15 +44,28 @@ for b in pf.iter_batches(batch_size=500_000, columns=want):
     del df, ts
 
 low = {s: n for s, n in st_rows.items() if n < 1000}
-out = ["# India dataset report (full)", "",
+out = ["# India dataset report (current aggregate snapshot)", "",
+       "- Source: `data/india/india_hourly.parquet`; rebuild and reconcile shard counts before treating this as the complete archive.",
+       "- Pollutant units are not retained, so raw pollutant columns are not yet safe as cross-sensor model inputs.",
        f"- Rows: {rows:,}", f"- Date range (UTC): {tmin} to {tmax}",
        f"- Stations: {len(st_rows)}", f"- File size: {p.stat().st_size/1e6:.1f} MB",
        f"- Stations under 1000 rows: {len(low)}", "", "## Missing values per column"]
 out += [f"- {c}: {miss[c]:,} ({100*miss[c]/rows:.1f}%)" for c in want]
 out += ["", "## Rows per month"] + [f"- {m}: {n:,}" for m, n in sorted(month_rows.items())]
+out += ["", "## Shard reconciliation",
+        f"- Location shards: {len(shards):,}",
+        f"- Rows across non-empty shards: {shard_rows:,}",
+        f"- Non-empty station shards: {shard_stations:,}",
+        f"- Current aggregate difference: {rows - shard_rows:+,} rows and {len(st_rows) - shard_stations:+,} stations."]
+if rows != shard_rows or len(st_rows) != shard_stations:
+    out += ["- **Mismatch:** the aggregate does not match the available shards. Rebuild to a separate destination, verify it, then regenerate cleaning/window/model artifacts before promotion."]
 grp = {}
 for sid, m in meta.items():
-    key = m.get("state") or m.get("city") or "Unknown"
+    key = next(
+        (str(value).strip() for value in (m.get("state"), m.get("city"))
+         if pd.notna(value) and str(value).strip()),
+        "Unknown",
+    )
     grp[key] = grp.get(key, 0) + 1
 out += ["", "## Stations per state/city"] + [f"- {k}: {v}" for k, v in sorted(grp.items(), key=lambda x: -x[1])[:40]]
 out += ["", "## PM2.5 coverage (stations with lowest share, 15 shown)"]

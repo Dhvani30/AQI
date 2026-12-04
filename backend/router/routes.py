@@ -1,6 +1,7 @@
 """Route alternatives with AQI exposure estimates."""
 from datetime import datetime, timedelta, timezone
 import importlib.util
+import math
 import sys
 from typing import Literal
 from pathlib import Path
@@ -31,7 +32,25 @@ class RouteExposureRequest(BaseModel):
     destination: Point
     depart_at: datetime | None = None
     travel_mode: Literal["car", "truck", "motorcycle", "pedestrian", "walking", "bicycle", "cycling"] = "car"
+    limit: int = Field(default=100, ge=0, le=500)
     as_of: datetime | None = None
+
+
+def _time_above_limit_pct(route: dict, limit: int) -> float | None:
+    covered_seconds = 0.0
+    above_seconds = 0.0
+    for segment in route.get("segments", []):
+        try:
+            duration = float(segment.get("estimated_travel_time_s", 0))
+            aqi = float(segment["aqi_estimate"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(duration) or duration <= 0 or not math.isfinite(aqi):
+            continue
+        covered_seconds += duration
+        if aqi > limit:
+            above_seconds += duration
+    return round(100 * above_seconds / covered_seconds, 2) if covered_seconds else None
 
 
 @router.post("/exposure")
@@ -58,11 +77,21 @@ def route_exposure(request: RouteExposureRequest):
         raise HTTPException(status_code=502, detail={"status": result["status"], "message": result["message"]})
     routes = []
     for item in result["routes"]:
+        geometry = item.get("geometry") or []
+        if len(geometry) > 300:
+            last_index = len(geometry) - 1
+            geometry = [geometry[round(index * last_index / 299)] for index in range(300)]
         routes.append({
             "id": item["route_id"],
+            "via": item.get("via") or f"Route {chr(ord('A') + len(routes))}",
             "distance_m": item["distance_m"],
             "duration_s": item["duration_s"],
             "routing_provider": item["provider"],
+            "traffic_aware": item.get("traffic_aware", False),
+            "geometry": geometry,
+            "worst_stretch": item.get("peak_segment_aqi"),
+            "time_above_limit_pct": item.get("time_above_limit_pct", _time_above_limit_pct(item, request.limit)),
+            "departure_profile": item.get("departure_profile", []),
             "exposure_status": item["exposure_status"],
             "exposure": {
                 "time_weighted_mean_aqi": item["time_weighted_mean_aqi"],
@@ -84,7 +113,8 @@ def route_exposure(request: RouteExposureRequest):
         })
     return {"status": "ok", "origin": request.origin.model_dump(),
             "destination": request.destination.model_dump(), "depart_at": departure.isoformat(),
-            "as_of": cutoff.isoformat(), "data_source": "archive" if request.as_of is not None else "live",
+            "as_of": cutoff.isoformat(), "limit": request.limit,
+            "data_source": "archive" if request.as_of is not None else "live",
             "travel_mode": request.travel_mode,
             "recommendation": {"route_id": result["recommended_route_id"], "reason": result["reason"]},
             "routing_provider": sorted({route["routing_provider"] for route in routes}),

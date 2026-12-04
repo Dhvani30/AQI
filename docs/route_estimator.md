@@ -22,19 +22,19 @@ Recommend the lowest-mean-AQI route only when its covered route time is at least
 
 ## Route checks
 
-The table uses real route-provider responses for three Mumbai pairs at morning and evening departures, plus Mumbai–Pune. `as_of` is 2026-11-18 within the stored data period; departures are on 2026-11-28, ten days later and beyond the model's 24-hour forecast range, so AQI uses observed fallback when available. Values depend on live routing responses.
+The saved `route_compare_examples.json` captures one routing-provider outage on 2026-11-28, not a general availability result. All seven requests in that snapshot returned no routes. `as_of` is 2026-11-18 within the stored data period; departures are on 2026-11-28, beyond the model's 24-hour forecast range.
 
-| Pair | Departure UTC | Alternatives | Provider | Recommended mean AQI | Coverage | Route | Reason |
-|---|---|---:|---|---:|---:|---|---|
-| Bandra–Andheri | — | 0 | — | — | 0% | — | Routing providers are unavailable; no route was estimated. |
-| Bandra–Andheri | — | 0 | — | — | 0% | — | Routing providers are unavailable; no route was estimated. |
-| Colaba–Powai | — | 0 | — | — | 0% | — | Routing providers are unavailable; no route was estimated. |
-| Colaba–Powai | — | 0 | — | — | 0% | — | Routing providers are unavailable; no route was estimated. |
-| Borivali–Sion | — | 0 | — | — | 0% | — | Routing providers are unavailable; no route was estimated. |
-| Borivali–Sion | — | 0 | — | — | 0% | — | Routing providers are unavailable; no route was estimated. |
-| Mumbai–Pune | — | 0 | — | — | 0% | — | Routing providers are unavailable; no route was estimated. |
+| Pair | Departure UTC | Result |
+|---|---|---|
+| Bandra–Andheri | 2026-11-28 08:30 | Routing unavailable; no route estimated |
+| Bandra–Andheri | 2026-11-28 18:30 | Routing unavailable; no route estimated |
+| Colaba–Powai | 2026-11-28 08:30 | Routing unavailable; no route estimated |
+| Colaba–Powai | 2026-11-28 18:30 | Routing unavailable; no route estimated |
+| Borivali–Sion | 2026-11-28 08:30 | Routing unavailable; no route estimated |
+| Borivali–Sion | 2026-11-28 18:30 | Routing unavailable; no route estimated |
+| Mumbai–Pune | 2026-11-28 08:30 | Routing unavailable; no route estimated |
 
-Example output: No route comparison completed successfully in this run.
+This outage snapshot is retained as a failure example. A separate API test run on 2026-11-28 successfully received three TomTom alternatives for eight route scenarios and also verified a clear 502 response when both routing providers were unavailable; those results are time-bound and do not guarantee provider uptime. See [milestone2_test_results.md](milestone2_test_results.md).
 
 Full route-level and segment-level responses are in `ml/outputs/route_compare_examples.json`.
 
