@@ -311,6 +311,9 @@ function RouteForecastChart({
   const plotRight = width - right;
   const plotBottom = height - bottom;
   const plotWidth = plotRight - left;
+  const pointSpacing = plotWidth / Math.max(1, series.points.length - 1);
+  const labelInterval = Math.max(1, Math.ceil(12 / pointSpacing));
+  const compactTimeLabels = pointSpacing < 24;
   const values = series.points.flatMap((point) => [point.lower, point.upper]);
   const minAqi = Math.max(0, Math.floor((Math.min(ROUTE_AQI_LIMIT, ...values) - 10) / 10) * 10);
   const maxAqi = Math.ceil((Math.max(ROUTE_AQI_LIMIT, ...values) + 10) / 10) * 10;
@@ -334,8 +337,21 @@ function RouteForecastChart({
     ...[...series.points].reverse().map((point) => `L ${xFor(point)} ${yFor(point.lower)}`),
     'Z',
   ].join(' ');
-  const labelIndexes = [...new Set([0, 6, 12, 18, series.points.length - 1])]
-    .filter((index) => index < series.points.length);
+  const labelIndexes = series.points
+    .map((_, index) => index)
+    .filter((index) => index === 0 || index === series.points.length - 1 || index % labelInterval === 0);
+  const formatTimeLabel = (timestamp: string) => {
+    const date = new Date(timestamp);
+    if (!compactTimeLabels) {
+      return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(date);
+    }
+    const parts = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).formatToParts(date);
+    const hour = parts.find((part) => part.type === 'hour')?.value;
+    const dayPeriod = parts.find((part) => part.type === 'dayPeriod')?.value;
+    return hour && dayPeriod
+      ? `${hour}${dayPeriod[0].toLowerCase()}`
+      : new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(date);
+  };
   const hoursAboveLimit = series.points.filter((point) => point.aqi > ROUTE_AQI_LIMIT).length;
   const differencePct = comparisonSeries && series.meanAqi > 0
     ? Math.round(((series.meanAqi - comparisonSeries.meanAqi) / series.meanAqi) * 100)
@@ -391,7 +407,7 @@ function RouteForecastChart({
                 textAnchor={index === 0 ? 'start' : index === series.points.length - 1 ? 'end' : 'middle'}
                 className="trip-forecast-time-label"
               >
-                {new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(new Date(series.points[index].timestamp))}
+                {formatTimeLabel(series.points[index].timestamp)}
               </text>
             </g>
           ))}
@@ -439,7 +455,7 @@ function mapRoutes(
         className="trip-route-map"
         center={routePoints[0] ?? [19.076, 72.8777]}
         zoom={12}
-        scrollWheelZoom={false}
+        scrollWheelZoom
         aria-label="Map of route alternatives"
       >
         <TileLayer

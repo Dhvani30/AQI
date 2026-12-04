@@ -1,12 +1,12 @@
 :root {
-  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", sans-serif;
   color: #213c38;
   background: #edf2ef;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color-scheme: light;
+  color-scheme: light dark;
   font-optical-sizing: auto;
   font-size: 14px;
 }
@@ -16,6 +16,7 @@
 html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
 body { min-height: 100vh; }
 button { font: inherit; }
+.app-root { min-height: 100vh; }
 
 @media (max-width: 320px) {
   html, body, #root { min-width: 0; }

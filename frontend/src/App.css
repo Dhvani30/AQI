@@ -551,10 +551,17 @@
     background: #fbfcfa;
   }
   .dashboard-home .map-home .panel-heading { display: flex; }
-  .dashboard-home .map-home .map-content { display: grid; grid-template-columns: minmax(0, 1fr) 190px; }
+  .dashboard-home .map-home .map-content { display: grid; grid-template-columns: minmax(0, 1fr); }
   .dashboard-home .map-home .map-frame { height: 380px; min-height: 380px; border-radius: 8px; }
   .dashboard-home .map-home .map-empty { min-height: 380px; }
-  .dashboard-home .map-home .station-detail { display: block; padding: 14px 12px; border: 0; border-left: 1px solid #e1e8e4; }
+  .dashboard-home .map-home .station-detail { display: none; }
+  .dashboard-home .map-home .map-content-selected { grid-template-columns: minmax(0, 1fr) 190px; }
+  .dashboard-home .map-home .map-content-selected .station-detail {
+    display: block;
+    padding: 14px 12px;
+    border: 0;
+    border-left: 1px solid #e1e8e4;
+  }
   .dashboard-home .map-home > .location-banner {
     position: relative;
     top: auto;
@@ -679,9 +686,35 @@
 }
 
 @media (min-width: 1000px) {
-  .dashboard-home:not([hidden]) { grid-template-columns: minmax(0, 1.35fr) minmax(360px, .9fr); }
-  .dashboard-home .map-home { grid-column: 1; }
-  .dashboard-home .air-summary { grid-column: 2; }
+  .dashboard-home:not([hidden]) {
+    grid-template-columns: minmax(0, 1.35fr) minmax(360px, .9fr);
+    align-items: stretch;
+  }
+  .dashboard-home .map-home {
+    display: flex;
+    grid-column: 1;
+    flex-direction: column;
+  }
+  .dashboard-home .map-home .map-panel {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+  .dashboard-home .map-home .map-content {
+    min-height: 0;
+    flex: 1;
+  }
+  .dashboard-home .map-home .map-frame { height: auto; }
+  .dashboard-home .air-summary {
+    grid-column: 2;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard-home .air-summary-heading,
+  .dashboard-home .air-summary > .aqi-card,
+  .dashboard-home .air-summary > .plan-trip-button { grid-column: 1 / -1; }
+  .dashboard-home .air-summary > .pollutant-panel,
+  .dashboard-home .air-summary > .outlook-panel { grid-column: 1; }
   .dashboard-home > .advisory-banner { grid-column: 1 / -1; }
 }
 
@@ -853,4 +886,519 @@
   .exposure-history-content { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); align-items: start; }
   .exposure-daily-panel,
   .exposure-records-panel { padding: 16px; }
+}
+
+.app-root {
+  --canvas: #edf2f1;
+  --glass: rgba(255, 255, 255, .68);
+  --glass-strong: rgba(255, 255, 255, .86);
+  --glass-soft: rgba(242, 247, 245, .78);
+  --glass-border: rgba(255, 255, 255, .78);
+  --line: rgba(67, 93, 84, .13);
+  --ink: #172a27;
+  --muted: #71817c;
+  --accent: #087c70;
+  --accent-strong: #05665d;
+  --shadow: 0 16px 42px rgba(35, 57, 50, .09);
+  color-scheme: light;
+  min-height: 100vh;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 10% 3%, rgba(166, 220, 202, .32), transparent 34rem),
+    radial-gradient(ellipse at 92% 18%, rgba(199, 205, 244, .24), transparent 30rem),
+    var(--canvas);
+  transition: background-color .25s ease, color .25s ease;
+}
+
+.app-root[data-theme="dark"] {
+  --canvas: #101719;
+  --glass: rgba(31, 42, 44, .72);
+  --glass-strong: rgba(37, 49, 51, .9);
+  --glass-soft: rgba(42, 55, 56, .64);
+  --glass-border: rgba(255, 255, 255, .1);
+  --line: rgba(220, 239, 233, .12);
+  --ink: #edf6f2;
+  --muted: #a4b5af;
+  --accent: #68d6bd;
+  --accent-strong: #8be5d0;
+  --shadow: 0 18px 48px rgba(0, 0, 0, .28);
+  color-scheme: dark;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(34, 111, 92, .28), transparent 34rem),
+    radial-gradient(ellipse at 92% 14%, rgba(81, 72, 143, .2), transparent 30rem),
+    var(--canvas);
+}
+
+.dashboard-shell {
+  width: min(100%, 1600px);
+  max-width: 1600px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding-bottom: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dashboard-shell .app-header {
+  position: sticky;
+  z-index: 1100;
+  top: 0;
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(20px, 5vw, 72px);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--canvas) 76%, transparent);
+  backdrop-filter: saturate(170%) blur(24px);
+  -webkit-backdrop-filter: saturate(170%) blur(24px);
+}
+
+.wordmark { gap: 10px; }
+.wordmark-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #40c6a6, #087c70);
+  box-shadow: 0 6px 16px rgba(8, 124, 112, .22);
+}
+.wordmark strong { color: var(--ink); font-size: 15px; letter-spacing: -.025em; }
+.wordmark small { color: var(--muted); font-size: 10px; }
+.app-header-actions { display: flex; align-items: center; gap: 16px; }
+.header-indicator { color: var(--muted); }
+.header-indicator span { background: #35bd8e; box-shadow: 0 0 0 4px rgba(53, 189, 142, .12); }
+
+.theme-toggle {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--glass);
+  box-shadow: 0 5px 16px rgba(27, 45, 39, .07);
+  cursor: pointer;
+  transition: transform .18s ease, background-color .18s ease, border-color .18s ease;
+}
+.theme-toggle:hover { transform: translateY(-1px); background: var(--glass-strong); }
+.theme-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+.theme-toggle:focus-visible { outline: 3px solid #5ccdb0; outline-offset: 3px; }
+
+.dashboard-content {
+  width: min(100%, 1480px);
+  margin: 0 auto;
+  padding: 30px clamp(20px, 5vw, 72px) 48px;
+}
+
+.dashboard-shell .bottom-navigation {
+  position: sticky;
+  z-index: 1050;
+  top: 72px;
+  left: auto;
+  display: flex;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  height: auto;
+  justify-content: center;
+  gap: 4px;
+  margin: 12px auto 0;
+  padding: 5px;
+  transform: none;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: 0 10px 28px rgba(27, 45, 39, .08);
+  backdrop-filter: saturate(170%) blur(22px);
+  -webkit-backdrop-filter: saturate(170%) blur(22px);
+}
+
+.dashboard-shell .bottom-navigation button {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-items: initial;
+  gap: 8px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  transition: color .18s ease, background-color .18s ease;
+}
+.dashboard-shell .bottom-navigation button::before { display: none; }
+.dashboard-shell .bottom-navigation button.active { color: var(--accent-strong); background: var(--glass-strong); box-shadow: 0 2px 8px rgba(27, 45, 39, .08); }
+.dashboard-shell .bottom-navigation button.active::before { display: none; }
+.dashboard-shell .bottom-navigation svg { width: 17px; height: 17px; }
+.dashboard-shell .app-footer { display: flex; width: min(100%, 1480px); padding: 0 clamp(20px, 5vw, 72px) 22px; color: var(--muted); }
+
+.panel,
+.dashboard-home .map-home .map-panel,
+.dashboard-home .map-home > .location-banner,
+.dashboard-home .air-summary .aqi-card,
+.dashboard-home .air-summary .outlook-panel,
+.trip-results,
+.trip-exposure-view,
+.trip-empty-exposure,
+.trip-forecast-card,
+.alerts-status-card,
+.exposure-daily-panel,
+.exposure-records-panel,
+.auth-card {
+  border-color: var(--line);
+  border-radius: 20px;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  backdrop-filter: saturate(170%) blur(22px);
+  -webkit-backdrop-filter: saturate(170%) blur(22px);
+}
+
+.location-banner { border-color: var(--line); border-left-color: var(--accent); background: var(--glass); box-shadow: var(--shadow); }
+.location-banner h1,
+.panel-heading h2,
+.profile-summary h1,
+.trips-page-heading h1,
+.alerts-page-heading h1,
+.profile-facts dd,
+.exposure-history-header h2 { color: var(--ink); }
+.dashboard-home .map-home .map-panel { padding: 18px; }
+.dashboard-home .map-home .map-frame { border-radius: 16px; }
+.dashboard-home .map-home .station-detail { border-color: var(--line); }
+.map-air-note { border-color: var(--line); border-left-color: #e0b33b; border-radius: 14px; background: var(--glass-strong); box-shadow: var(--shadow); backdrop-filter: blur(18px); }
+.dashboard-home .air-summary { gap: 14px; }
+.dashboard-home .air-summary .aqi-card { border-top-left-radius: 20px; border-top-right-radius: 20px; }
+.dashboard-home .air-summary .outlook-panel { border-radius: 20px; }
+.dashboard-home .air-summary .pollutant-reading,
+.dashboard-home .air-summary .outlook-metric,
+.profile-facts > div,
+.weather-grid > div { border: 1px solid var(--line); border-radius: 14px; background: var(--glass-soft); }
+.dashboard-home .air-summary .pollutant-grid { gap: 10px; }
+.dashboard-home .air-summary .plan-trip-button,
+.location-button,
+.primary-action,
+.profile-form-actions button,
+.auth-submit,
+.alerts-primary-action,
+.exposure-history-empty button { border-radius: 999px; background: linear-gradient(135deg, #31b99a, #087c70); box-shadow: 0 8px 18px rgba(8, 124, 112, .17); }
+.dashboard-home .air-summary .plan-trip-button:hover,
+.location-button:hover,
+.primary-action:hover,
+.profile-form-actions button:hover,
+.auth-submit:hover,
+.alerts-primary-action:hover { background: linear-gradient(135deg, #24a98b, #05665d); }
+
+.trips-page,
+.alerts-page { background: transparent; }
+.trip-place-field,
+.trip-departure,
+.trip-form-options label,
+.trip-route-option,
+.trip-journey-control,
+.trip-route-detail,
+.exposure-summary-card,
+.exposure-record,
+.forecast-alert,
+.alerts-note-card,
+.alerts-settings-card { border-color: var(--line); border-radius: 14px; background: var(--glass); }
+.trip-route-list { gap: 10px; }
+.trip-route-option { border-left-width: 4px; }
+.trip-forecast-chart-frame { max-width: none; }
+.trip-tabs { border-color: var(--line); }
+.trip-tabs button[aria-selected="true"] { color: var(--accent-strong); }
+.trip-tabs button[aria-selected="true"]::after { background: var(--accent); }
+.exposure-range-control,
+.auth-tabs { border: 1px solid var(--line); border-radius: 999px; background: var(--glass-soft); }
+.exposure-range-control button,
+.auth-tab { border-radius: 999px; }
+.exposure-range-control button.active,
+.auth-tab.active { color: var(--accent-strong); background: var(--glass-strong); }
+.exposure-record-list { gap: 9px; }
+.exposure-record { border-radius: 12px; }
+.alerts-page { padding-right: 0; padding-left: 0; }
+.alerts-status-card { border-left-width: 4px; }
+.alerts-status-alert { background: color-mix(in srgb, #bf5039 9%, var(--glass)); }
+.alerts-status-clear { background: color-mix(in srgb, #4d936c 9%, var(--glass)); }
+.alerts-status-loading,
+.alerts-status-waiting,
+.alerts-status-configure { background: color-mix(in srgb, #d6ad37 9%, var(--glass)); }
+.auth-page { position: relative; background: transparent; }
+.auth-page-toolbar { position: absolute; top: 24px; right: 24px; }
+.auth-card { border-radius: 28px; }
+.auth-wordmark { align-items: center; }
+.location-dialog { border-color: var(--line); border-radius: 22px; background: var(--glass-strong); box-shadow: var(--shadow); backdrop-filter: blur(24px); }
+
+.app-root[data-theme="dark"] .dashboard-shell .app-header,
+.app-root[data-theme="dark"] .dashboard-shell .bottom-navigation { background: rgba(23, 33, 35, .76); }
+.app-root[data-theme="dark"] .dashboard-home .map-home .map-panel,
+.app-root[data-theme="dark"] .dashboard-home .map-home > .location-banner,
+.app-root[data-theme="dark"] .dashboard-home .air-summary .aqi-card,
+.app-root[data-theme="dark"] .dashboard-home .air-summary .outlook-panel,
+.app-root[data-theme="dark"] .trip-place-field,
+.app-root[data-theme="dark"] .trip-departure,
+.app-root[data-theme="dark"] .trip-form-options label,
+.app-root[data-theme="dark"] .trip-route-option,
+.app-root[data-theme="dark"] .trip-journey-control,
+.app-root[data-theme="dark"] .trip-route-detail,
+.app-root[data-theme="dark"] .trip-results,
+.app-root[data-theme="dark"] .trip-exposure-view,
+.app-root[data-theme="dark"] .trip-empty-exposure,
+.app-root[data-theme="dark"] .trip-forecast-card,
+.app-root[data-theme="dark"] .alerts-feed,
+.app-root[data-theme="dark"] .exposure-daily-panel,
+.app-root[data-theme="dark"] .exposure-records-panel,
+.app-root[data-theme="dark"] .auth-card {
+  border-color: var(--line);
+  background-color: var(--glass);
+  box-shadow: var(--shadow);
+}
+
+.app-root[data-theme="dark"] :is(
+  .panel-heading h2, .location-banner h1, .coordinate-text, .station-detail h3,
+  .aqi-reading > strong, .aqi-details strong, .pollutant-reading strong,
+  .advisory-heading strong, .profile-summary h1, .profile-facts dd,
+  .weather-summary strong, .weather-grid dd, .trips-page-heading h1,
+  .trip-section-heading h2, .trip-empty-exposure h2, .trip-route-title,
+  .trip-route-summary > strong, .trip-exposure-stats strong, .trip-forecast-heading h3,
+  .alerts-page-heading h1, .alerts-status-content h2, .alerts-current-value,
+  .alerts-section-heading h2, .forecast-alert-copy strong, .forecast-alert-value,
+  .exposure-history-header h2, .exposure-summary-card strong, .exposure-subheading h3,
+  .exposure-record-copy strong, .exposure-record-aqi strong, .location-dialog h1,
+  .auth-card h1
+) { color: var(--ink); }
+
+.app-root[data-theme="dark"] :is(
+  .eyebrow, .location-meta, .panel-topline .eyebrow, .source-label, .muted-label,
+  .aqi-scale, .aqi-details span, .pollutant-reading span, .pollutant-reading small,
+  .data-note, .profile-description, .profile-facts dt, .profile-status,
+  .weather-grid dt, .trips-page-heading > p:last-child, .trip-route-meta,
+  .trip-route-aqi small, .trip-route-detail, .trip-method-note,
+  .trip-forecast-route-label, .trip-forecast-note, .trip-exposure-caption,
+  .alerts-page-heading > div > p:last-child, .alerts-status-content > p,
+  .alerts-advisory-list, .alerts-updated, .alerts-current-value span,
+  .alerts-feed-message, .forecast-alert-copy span, .forecast-alert-value span,
+  .exposure-history-header > div:first-child > p:last-child,
+  .exposure-threshold, .exposure-summary-card > span, .exposure-summary-card small,
+  .exposure-subheading > span, .exposure-chart-note, .exposure-record-copy span,
+  .exposure-record-copy small, .exposure-record-aqi span, .exposure-history-disclaimer,
+  .auth-description, .auth-form label
+) { color: var(--muted); }
+
+.app-root[data-theme="dark"] :is(
+  .dashboard-home .air-summary .pollutant-reading,
+  .dashboard-home .air-summary .outlook-metric,
+  .profile-facts > div, .weather-grid > div, .outlook-metric,
+  .exposure-summary-card, .exposure-record, .forecast-alert,
+  .alerts-note-card, .alerts-settings-card, .trip-route-option.selected,
+  .trip-route-detail, .trip-forecast-insight, .exposure-range-control,
+  .auth-tabs, .trip-departure-label
+) { border-color: var(--line); background-color: var(--glass-soft); }
+
+.app-root[data-theme="dark"] :is(
+  .profile-identity-fields input, .threshold-field input, .auth-form input,
+  .trip-place-input input, .trip-departure input, .trip-form-options select
+) { border-color: var(--line); color: var(--ink); background: rgba(12, 19, 20, .5); }
+
+.app-root[data-theme="dark"] :is(
+  .exposure-history-actions button, .exposure-history-empty button,
+  .exposure-load-more, .trip-current-location, .trip-journey-stop,
+  .trip-route-legend, .trip-place-suggestions, .trip-place-suggestions button:hover,
+  .map-home > .location-banner .location-button
+) { border-color: var(--line); color: var(--ink); background: var(--glass-strong); }
+
+.app-root[data-theme="dark"] .trip-route-legend { background: rgba(24, 35, 36, .88); }
+.app-root[data-theme="dark"] .trip-place-suggestions button { color: var(--ink); }
+.app-root[data-theme="dark"] .trip-place-suggestions button:hover { background: var(--glass-soft); }
+.app-root[data-theme="dark"] .trip-route-detail { color: var(--muted); }
+.app-root[data-theme="dark"] .trip-forecast-range { fill: rgba(104, 214, 189, .18); }
+.app-root[data-theme="dark"] .trip-forecast-gridline { stroke: rgba(220, 239, 233, .12); }
+.app-root[data-theme="dark"] .trip-forecast-axis-line,
+.app-root[data-theme="dark"] .trip-forecast-axis-tick-line,
+.app-root[data-theme="dark"] .trip-forecast-limit { stroke: rgba(220, 239, 233, .42); }
+.app-root[data-theme="dark"] .trip-forecast-line,
+.app-root[data-theme="dark"] .trip-forecast-point { stroke: #68d6bd; }
+.app-root[data-theme="dark"] .trip-forecast-point { fill: #68d6bd; }
+.app-root[data-theme="dark"] .trip-forecast-axis-label { fill: var(--ink); }
+.app-root[data-theme="dark"] .trip-forecast-time-label,
+.app-root[data-theme="dark"] .trip-forecast-axis-tick,
+.app-root[data-theme="dark"] .trip-forecast-limit-label { fill: var(--muted); }
+.app-root[data-theme="dark"] .trip-forecast-insight { border-color: var(--accent); color: var(--ink); background: var(--glass-soft); }
+.app-root[data-theme="dark"] .trip-route-map,
+.app-root[data-theme="dark"] .leaflet-container { background: #172324; }
+.app-root[data-theme="dark"] .leaflet-control-attribution { color: #233331; }
+.app-root[data-theme="dark"] .leaflet-control-attribution a { color: #087c70; }
+.app-root[data-theme="dark"] .exposure-history-actions button,
+.app-root[data-theme="dark"] .exposure-load-more { color: var(--ink); }
+.app-root[data-theme="dark"] .profile-options label,
+.app-root[data-theme="dark"] .threshold-field,
+.app-root[data-theme="dark"] .trip-form-options label,
+.app-root[data-theme="dark"] .trip-departure { color: var(--muted); }
+.app-root[data-theme="dark"] .profile-form-actions p { color: #8ce0b1; }
+.app-root[data-theme="dark"] .location-dialog { color: var(--ink); }
+
+@media (min-width: 701px) {
+  .dashboard-home .map-home > .location-banner { margin-top: 16px; }
+  .profile-page { grid-template-columns: minmax(0, 1fr); }
+  .profile-page .profile-health-panel { grid-column: 1 / -1; }
+}
+
+@media (min-width: 1000px) {
+  .profile-health-panel .profile-form {
+    grid-template-columns: minmax(0, 1.5fr) minmax(240px, .75fr) auto;
+    align-items: end;
+  }
+  .profile-health-panel .profile-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .profile-health-panel .threshold-field { max-width: none; }
+  .exposure-history-content { align-items: stretch; }
+  .exposure-daily-panel,
+  .exposure-records-panel {
+    display: grid;
+    height: 360px;
+    min-height: 0;
+  }
+  .exposure-daily-panel { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .exposure-daily-chart { height: auto; min-height: 146px; }
+  .exposure-records-panel { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .exposure-record-list { min-height: 0; overflow-y: auto; align-content: start; }
+}
+
+.app-root[data-theme="dark"] :is(h1, h2, h3) { color: var(--ink); }
+.app-root[data-theme="dark"] .dashboard-home .air-summary { background: transparent; }
+.app-root[data-theme="dark"] .advisory-banner {
+  border-color: var(--line);
+  color: var(--ink);
+  background: var(--glass);
+}
+.app-root[data-theme="dark"] .advisory-banner.advisory-alert {
+  border-left-color: #ef947f;
+  background: color-mix(in srgb, #bf5039 14%, var(--glass));
+}
+.app-root[data-theme="dark"] .spatial-quality {
+  border-color: rgba(235, 198, 104, .3);
+  color: #f0d58b;
+  background: rgba(150, 112, 31, .2);
+}
+.app-root[data-theme="dark"] .spatial-quality.quality-low {
+  border-color: rgba(240, 151, 105, .35);
+  color: #ffb38f;
+  background: rgba(157, 69, 37, .22);
+}
+.app-root[data-theme="dark"] .advisory-heading span,
+.app-root[data-theme="dark"] .advisory-banner p,
+.app-root[data-theme="dark"] .advisory-banner ul { color: var(--muted); }
+.app-root[data-theme="dark"] .advisory-heading strong { color: var(--ink); }
+.app-root[data-theme="dark"] .map-air-note { color: var(--ink); }
+.app-root[data-theme="dark"] .map-air-note-close { color: var(--muted); }
+.app-root[data-theme="dark"] .map-air-note-close:hover { color: var(--ink); }
+.app-root[data-theme="dark"] :is(
+  .air-summary-heading p, .air-summary-heading > span, .outlook-heading > span,
+  .outlook-data-note, .outlook-label, .outlook-unavailable, .outlook-category,
+  .traffic-outlook > small
+) { color: var(--muted); }
+.app-root[data-theme="dark"] :is(.outlook-value, .traffic-outlook > strong) { color: var(--ink); }
+.app-root[data-theme="dark"] .leaflet-tile-pane {
+  filter: invert(.9) hue-rotate(180deg) brightness(.8) saturate(.8);
+}
+.app-root[data-theme="dark"] .leaflet-popup-content-wrapper,
+.app-root[data-theme="dark"] .leaflet-popup-tip {
+  color: var(--ink);
+  background: var(--glass-strong);
+}
+.app-root[data-theme="dark"] .leaflet-control-attribution {
+  color: var(--muted);
+  background: rgba(23, 33, 35, .82);
+}
+.app-root[data-theme="dark"] .leaflet-control-attribution a { color: #68d6bd; }
+.app-root[data-theme="dark"] .leaflet-bar a,
+.app-root[data-theme="dark"] .leaflet-bar a:hover {
+  border-color: var(--line);
+  color: var(--ink);
+  background: rgba(23, 33, 35, .9);
+}
+
+@media (min-width: 701px) {
+  .dashboard-shell .bottom-navigation { border: 1px solid var(--glass-border); }
+  .dashboard-shell .dashboard-content { padding: 30px clamp(24px, 5vw, 72px) 48px; }
+  .dashboard-home .map-home > .location-banner { border-color: var(--line); border-left: 4px solid var(--accent); border-radius: 20px; background: var(--glass); }
+  .dashboard-home .map-home > .location-banner .location-button { border-radius: 999px; }
+  .dashboard-home .map-home .map-content { gap: 16px; }
+  .dashboard-home .map-home .station-detail { border-color: var(--line); }
+  .dashboard-home .air-summary .outlook-panel { border-color: var(--line); }
+  .profile-page { gap: 18px; }
+  .profile-page .profile-summary { grid-column: 1 / -1; }
+}
+
+@media (max-width: 700px) {
+  .dashboard-shell { width: 100%; padding-bottom: calc(76px + env(safe-area-inset-bottom)); overflow: clip; }
+  .dashboard-shell .app-header { min-height: 56px; padding: 0 16px; }
+  .app-header-actions { gap: 11px; }
+  .theme-toggle { width: 36px; height: 36px; }
+  .dashboard-shell .bottom-navigation {
+    position: fixed;
+    z-index: 1200;
+    top: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 50%;
+    display: grid;
+    width: min(440px, calc(100% - 24px));
+    max-width: none;
+    height: 64px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    margin: 0;
+    padding: 5px;
+    transform: translateX(-50%);
+    border: 1px solid var(--glass-border);
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--glass-strong) 90%, transparent);
+    box-shadow: 0 12px 32px rgba(18, 35, 31, .18);
+  }
+  .dashboard-shell .bottom-navigation button {
+    display: grid;
+    min-width: 0;
+    min-height: 52px;
+    align-content: center;
+    justify-items: center;
+    gap: 3px;
+    padding: 0 3px;
+    border-radius: 16px;
+    font-size: 9px;
+  }
+  .dashboard-shell .bottom-navigation button.active { background: var(--glass-soft); box-shadow: none; }
+  .dashboard-content { padding: 0 0 18px; }
+  .dashboard-home:not([hidden]) {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .dashboard-home .air-summary {
+    display: grid;
+    min-width: 0;
+    gap: 14px;
+  }
+  .dashboard-home .map-home .map-panel { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+  .dashboard-home .map-home .panel-heading { display: none; }
+  .dashboard-home .map-home .map-content { display: block; }
+  .dashboard-home .map-home .map-frame { height: 288px; min-height: 288px; border-radius: 0; }
+  .dashboard-home .map-home .station-detail { display: none; }
+  .dashboard-home .map-home > .location-banner { position: absolute; top: 12px; right: 12px; width: 40px; min-height: 40px; margin: 0; padding: 0; border: 0; border-radius: 13px; background: transparent; box-shadow: none; }
+  .dashboard-home .map-home > .location-banner .location-banner-copy { display: none; }
+  .dashboard-home .map-home > .location-banner .location-button { width: 40px; min-height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 13px; color: transparent; background: var(--glass-strong); font-size: 0; }
+  .dashboard-home .map-home > .location-banner .location-button::before { color: var(--accent); }
+  .dashboard-home .air-summary { padding: 16px; }
+  .dashboard-home .air-summary .aqi-card { padding: 14px; border-radius: 18px; }
+  .dashboard-home .air-summary .outlook-panel { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 18px; }
+  .dashboard-home .air-summary .plan-trip-button { margin-top: 0; }
+  .dashboard-home > .advisory-banner { margin-top: 0; }
+  .trips-page { padding: 18px 16px 26px; }
+  .alerts-page { padding: 18px 16px 26px; }
+  .profile-page { padding: 0 14px; }
+  .app-footer { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-root, .theme-toggle, .dashboard-shell .bottom-navigation button { transition: none; }
 }

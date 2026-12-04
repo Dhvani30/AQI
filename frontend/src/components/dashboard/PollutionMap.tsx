@@ -47,6 +47,12 @@ function MapViewport({ location }: { location: UserLocation }) {
     map.setView([location.latitude, location.longitude], 12);
   }, [location.latitude, location.longitude, map]);
 
+  useEffect(() => {
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+
   return null;
 }
 
@@ -91,12 +97,12 @@ export default function PollutionMap({
         <div><p className="eyebrow">MONITORING STATIONS</p><h2 id="map-title">Air near you</h2></div>
         <span className="muted-label">Search radius {searchRadiusKm} km</span>
       </div>
-      <div className="map-content">
+      <div className={`map-content${selectedStation ? ' map-content-selected' : ''}`}>
         <div className="map-frame">
           <MapContainer
             center={[location.latitude, location.longitude]}
             zoom={12}
-            scrollWheelZoom={false}
+            scrollWheelZoom
             className="leaflet-map"
           >
             <MapViewport location={location} />

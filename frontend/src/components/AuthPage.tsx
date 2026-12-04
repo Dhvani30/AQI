@@ -3,9 +3,12 @@ import type { FormEvent } from 'react';
 
 import { authFetch, setSession } from '../services/auth';
 import type { AuthResponse } from '../services/auth';
+import ThemeToggle from './ThemeToggle';
 
 interface AuthPageProps {
   onAuthenticated: (username: string) => void;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
 }
 
 type AuthMode = 'login' | 'register';
@@ -18,7 +21,7 @@ async function getErrorMessage(response: Response): Promise<string> {
   return `Request failed with HTTP ${response.status}`;
 }
 
-export default function AuthPage({ onAuthenticated }: AuthPageProps) {
+export default function AuthPage({ onAuthenticated, theme, onToggleTheme }: AuthPageProps) {
   const [mode, setMode] = useState<AuthMode>('login');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -60,6 +63,9 @@ export default function AuthPage({ onAuthenticated }: AuthPageProps) {
 
   return (
     <main className="auth-page">
+      <div className="auth-page-toolbar">
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      </div>
       <section className="auth-card" aria-labelledby="auth-title">
         <a className="wordmark auth-wordmark" href="/" aria-label="AI-AQI home">
           <span className="wordmark-mark" aria-hidden="true">A</span>

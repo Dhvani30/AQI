@@ -399,9 +399,11 @@ function AqiOutlook({ label, value, detail, unavailable }: { label: string; valu
 interface AuthenticatedAppProps {
   session: Session;
   onLogout: () => void;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
 }
 
-function AuthenticatedApp({ session, onLogout }: AuthenticatedAppProps) {
+function AuthenticatedApp({ session, onLogout, theme, onToggleTheme }: AuthenticatedAppProps) {
   const [page, setPage] = useState<Page>('map');
   const [profileRevision, setProfileRevision] = useState(0);
   const [alertSnapshot, setAlertSnapshot] = useState<AlertSnapshot>({
@@ -445,7 +447,7 @@ function AuthenticatedApp({ session, onLogout }: AuthenticatedAppProps) {
   );
 
   return (
-    <DashboardLayout navigation={navigation}>
+    <DashboardLayout navigation={navigation} theme={theme} onToggleTheme={onToggleTheme}>
       <div className="dashboard-home" hidden={page !== 'map'}>
         <Dashboard
           username={session.username}
@@ -481,6 +483,14 @@ function AuthenticatedApp({ session, onLogout }: AuthenticatedAppProps) {
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(() => getSession());
   const [checkedToken, setCheckedToken] = useState<string | null>(null);
+  const [themeMode, setThemeMode] = useState<'system' | 'light' | 'dark'>(() => {
+    const savedTheme = window.localStorage.getItem('aqi-color-scheme');
+    return savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system';
+  });
+  const [systemPrefersDark, setSystemPrefersDark] = useState(
+    () => window.matchMedia('(prefers-color-scheme: dark)').matches,
+  );
+  const theme = themeMode === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themeMode;
   const checkingSession = Boolean(session && checkedToken !== session.token);
 
   const logout = useCallback(() => {
@@ -507,11 +517,48 @@ export default function App() {
     setSessionState(getSession());
   }, []);
 
-  if (!session) return <AuthPage onAuthenticated={authenticated} />;
-  if (checkingSession) {
-    return <main className="session-check" role="status">Checking your session...</main>;
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const updateSystemTheme = (event: MediaQueryListEvent) => setSystemPrefersDark(event.matches);
+    media.addEventListener('change', updateSystemTheme);
+    return () => media.removeEventListener('change', updateSystemTheme);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setThemeMode((current) => {
+      const activeTheme = current === 'system' ? (systemPrefersDark ? 'dark' : 'light') : current;
+      const nextTheme = activeTheme === 'dark' ? 'light' : 'dark';
+      window.localStorage.setItem('aqi-color-scheme', nextTheme);
+      return nextTheme;
+    });
+  }, [systemPrefersDark]);
+
+  if (!session) {
+    return (
+      <div className="app-root" data-theme={theme}>
+        <AuthPage onAuthenticated={authenticated} theme={theme} onToggleTheme={toggleTheme} />
+      </div>
+    );
   }
-  return <AuthenticatedApp key={session.token} session={session} onLogout={logout} />;
+  if (checkingSession) {
+    return <div className="app-root" data-theme={theme}><main className="session-check" role="status">Checking your session...</main></div>;
+  }
+  return (
+    <div className="app-root" data-theme={theme}>
+      <AuthenticatedApp
+        key={session.token}
+        session={session}
+        onLogout={logout}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    </div>
+  );
 }
 
 export function RootApp() {
