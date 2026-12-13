@@ -1,14 +1,17 @@
 import os
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from db_service import test_connection
 from router import api, auth, cache, environment, forecast, location, model_info, routes, spatial, user
 
 app = FastAPI(title="AQI prediction API")
+FRONTEND_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+FRONTEND_INDEX = FRONTEND_DIST / "index.html"
 cors_origins = [
     origin.strip()
     for origin in os.getenv(
@@ -47,8 +50,32 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.get("/")
 def read_root():
+    if FRONTEND_INDEX.is_file():
+        return FileResponse(FRONTEND_INDEX)
     return {"message": "Welcome to the AQI prediction API!"}
+
+
 @app.get("/health")
 def health_check():
     db_health = test_connection()
     return {"status": "healthy", "database_connected": db_health}
+
+
+@app.get("/{frontend_path:path}", include_in_schema=False)
+def serve_frontend(frontend_path: str):
+    """Serve the built React app and let the client router handle page URLs."""
+    if not FRONTEND_INDEX.is_file():
+        raise HTTPException(status_code=404, detail="Not found")
+
+    first_segment = frontend_path.split("/", maxsplit=1)[0]
+    if first_segment in {"api", "auth", "health", "location", "users"}:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    frontend_root = FRONTEND_DIST.resolve()
+    requested_file = (frontend_root / frontend_path).resolve()
+    if requested_file.is_relative_to(frontend_root) and requested_file.is_file():
+        return FileResponse(requested_file)
+
+    if Path(frontend_path).suffix:
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(FRONTEND_INDEX)

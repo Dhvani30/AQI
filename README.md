@@ -155,7 +155,7 @@ npm ci
 npm run dev
 ```
  
-The Vite dev server runs on port 5173 and proxies API requests to `http://127.0.0.1:8000`.
+For local development, the Vite dev server runs on port 5173 and proxies API requests to `http://127.0.0.1:8000`. Production uses one Render service for both the frontend and API.
  
 | What | URL |
 | --- | --- |
@@ -166,6 +166,17 @@ The Vite dev server runs on port 5173 and proxies API requests to `http://127.0.
 | OpenAPI schema | `http://127.0.0.1:8000/openapi.json` |
  
 Other frontend commands: `npm run build`, `npm run lint`, `npm run preview`.
+
+### Deploy the full app as one Render service
+
+The root `render.yaml` and `Dockerfile` build the React frontend and serve it from FastAPI. The site and API share one origin and one Render web service.
+
+1. Push this repository to GitHub.
+2. In Render, choose **New → Blueprint** and select the repository. Keep the repository root as the Blueprint root.
+3. Apply the Blueprint. It creates one web service with a persistent disk mounted at `/var/data`; `AIR_TINT_DATA_DIR` and a generated `JWT_SECRET` are configured automatically.
+4. Add any provider keys you use (`WAQI_API_TOKEN`, `OPENAQ_API_KEY`, `OPENWEATHERMAP_API_KEY`, or `TOMTOM_API_KEY`) in the service's Environment settings, then deploy.
+
+After deployment, the service URL serves the app. The API remains available on that same URL at `/health` and `/docs`. The Blueprint uses a paid Render plan and disk so model inference has memory and SQLite user data persists across deployments.
  
 <img src="docs/assets/divider.svg" alt="" width="100%">
  
@@ -176,7 +187,7 @@ Set these in `backend/.env` locally, or in your host's secret settings. No real 
 | Variable | Needed | Used for |
 | --- | --- | --- |
 | `JWT_SECRET` | Required | Signing auth tokens (at least 32 bytes) |
-| `CORS_ORIGINS` | Required in production | Comma-separated browser origins allowed to call the API. Local Vite origins are the default. |
+| `CORS_ORIGINS` | Optional | Comma-separated browser origins allowed to call the API. Same-origin deployment does not need this; local Vite origins are the default. |
 | `WAQI_API_TOKEN` | Recommended | Current AQI and station data |
 | `OPENAQ_API_KEY` | Recommended | Hourly station data used for forecasts |
 | `OPENWEATHERMAP_API_KEY` | Optional | Weather context |
@@ -188,7 +199,7 @@ Frontend variables:
  
 | Variable | Used for |
 | --- | --- |
-| `VITE_API_BASE_URL` | HTTPS origin of the deployed API, no trailing slash. Empty by default, so local requests use the proxy. |
+| `VITE_API_BASE_URL` | Optional API origin for a separately hosted API. Leave empty for local proxying and the single-origin Render deployment. |
 | `VITE_API_TARGET` | Local Vite proxy target for development |
  
 > **Warning:** never put backend credentials in `VITE_*` variables. Vite embeds them in public client code.
@@ -223,7 +234,7 @@ Frontend variables:
  
 ```text
 .
-├── frontend/                  React app, styles, Vite and Vercel config
+├── frontend/                  React app, styles and Vite config
 ├── backend/
 │   ├── main.py                FastAPI app, CORS, routers, root and health routes
 │   ├── router/                API routes
@@ -236,6 +247,8 @@ Frontend variables:
 ├── docs/assets/               README images
 ├── scripts/                   Local verification and end-to-end helpers
 ├── submission/                Milestone guide and checklist
+├── Dockerfile                 Builds frontend and backend into one service image
+├── render.yaml                Single-service Render deployment with persistent storage
 ├── requirements.txt           Core Python dependencies
 ├── requirements-backend.txt   Core plus backend forecast runtime
 └── requirements-ml.txt        Model development and training
@@ -274,7 +287,7 @@ Open `/docs` on a running API for exact fields and authentication requirements.
  
 ## 10 · Roadmap
  
-- [ ] Deploy the API with persistent storage, then the frontend
+- [x] Configure a single Render service to serve the frontend and API together
 - [ ] Provision the archive data if historical forecasts are needed in production
 - [ ] City-level analytics
  
@@ -282,7 +295,7 @@ Open `/docs` on a running API for exact fields and authentication requirements.
  
 ## 11 · Status and honest limitations
  
-- **Not deployed yet.** The frontend is planned for Vercel (project Root Directory `frontend`). The backend is planned for a paid Render web service with a persistent disk mounted at `/var/data` and `AIR_TINT_DATA_DIR=/var/data`.
+- **Single-service deployment configured for Render.** The React frontend is built into the Docker image and served by FastAPI. `render.yaml` configures one web service and persistent storage at `/var/data`.
 - **Persistent storage is required.** SQLite stores accounts and history, so a host without a persistent disk will lose them. Free Render web services do not support persistent disks.
 - **Forecasts need a complete input window.** Without one, results are labeled fallback, stale or unavailable.
 - **Large archive data is not in the repo.** `data/india/clean/` is ignored by Git, so archive-backed historical forecasts may be unavailable on a fresh deployment.

@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: airtint
+    runtime: docker
+    plan: standard
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    disk:
+      name: airtint-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: AIR_TINT_DATA_DIR
+        value: /var/data
+      - key: JWT_SECRET
+        generateValue: true
