@@ -292,14 +292,3 @@ Open `/docs` on a running API for exact fields and authentication requirements.
  
 <img src="docs/assets/divider.svg" alt="" width="100%">
  
-## 12 · Credits
- 
-Built solo by **[Your name]** during an internship at **[Company name]**.
-Mentor: **[Mentor name]** · Coordinator: **[Coordinator name]**
- 
-Data and services: WAQI, OpenAQ, OpenWeatherMap, TomTom, Photon, OSRM.
- 
-License: [license]
- 
-<p align="center"><sub>AirTint · Air, in color.</sub></p>
- 
