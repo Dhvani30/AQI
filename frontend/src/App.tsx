@@ -562,12 +562,7 @@ function AuthenticatedApp({
     forecastError: null,
     forecastStale: false,
   });
-  const previewAqi = new URLSearchParams(window.location.search).get('aqi');
-  const parsedPreviewAqi = previewAqi !== null && /^\d+(?:\.\d+)?$/.test(previewAqi)
-    && Number(previewAqi) <= 500
-    ? Number(previewAqi)
-    : null;
-  const aqiState = aqiStateFor(parsedPreviewAqi ?? alertSnapshot.currentAqi);
+  const aqiState = aqiStateFor(alertSnapshot.currentAqi);
 
   useEffect(() => {
     document.documentElement.dataset.aqiState = aqiState;
@@ -626,12 +621,6 @@ function AuthenticatedApp({
       onToggleTheme={onToggleTheme}
       locationLabel={alertSnapshot.locationLabel}
     >
-      {parsedPreviewAqi !== null && (
-        <div className="aqi-theme-preview" role="status">
-          AQI color preview: {Math.round(parsedPreviewAqi)} · {shortAqiCategory(parsedPreviewAqi).label}.
-          Real readings are unchanged. Remove <code>?aqi=…</code> from the URL to exit.
-        </div>
-      )}
       <div className="dashboard-home" hidden={page !== 'map'}>
         <Dashboard
           username={session.username}

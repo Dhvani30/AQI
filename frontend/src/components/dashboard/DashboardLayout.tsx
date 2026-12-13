@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import ThemeToggle from '../ThemeToggle';
+import AqiStateLogo from '../AqiStateLogo';
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -30,12 +31,7 @@ export default function DashboardLayout({
           </span>
         </div>
         <a className="wordmark" href="/" aria-label="AirTint home">
-          <img
-            className={`wordmark-logo wordmark-logo-${theme}`}
-            src={theme === 'dark' ? '/airtint-logo-light.svg' : '/airtint-logo-dark.svg'}
-            alt=""
-            aria-hidden="true"
-          />
+          <AqiStateLogo theme={theme} />
           <span><strong>AirTint</strong><small>Air near you</small></span>
         </a>
         <div className="app-header-actions">

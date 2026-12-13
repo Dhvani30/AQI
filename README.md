@@ -1,210 +1,305 @@
-<div align="center">
-
-<img src="docs/assets/banner.svg" alt="AirTint. Hyperlocal air quality, forecasts and alerts tuned to your health threshold." width="100%">
-
-<br>
-
-![React](https://img.shields.io/badge/React_19-0E0C0A?style=flat-square&logo=react&logoColor=61DAFB&labelColor=0E0C0A&color=3A342C)
-![TypeScript](https://img.shields.io/badge/TypeScript-0E0C0A?style=flat-square&logo=typescript&logoColor=3178C6&labelColor=0E0C0A&color=3A342C)
-![Vite](https://img.shields.io/badge/Vite-0E0C0A?style=flat-square&logo=vite&logoColor=FBBF24&labelColor=0E0C0A&color=3A342C)
-![FastAPI](https://img.shields.io/badge/FastAPI-0E0C0A?style=flat-square&logo=fastapi&logoColor=34D399&labelColor=0E0C0A&color=3A342C)
-![PyTorch](https://img.shields.io/badge/PyTorch-0E0C0A?style=flat-square&logo=pytorch&logoColor=FB923C&labelColor=0E0C0A&color=3A342C)
-![SQLite](https://img.shields.io/badge/SQLite-0E0C0A?style=flat-square&logo=sqlite&logoColor=7DD3FC&labelColor=0E0C0A&color=3A342C)
-![InfluxDB](https://img.shields.io/badge/InfluxDB-optional-0E0C0A?style=flat-square&logo=influxdb&logoColor=A78BFA&labelColor=0E0C0A&color=3A342C)
-![Leaflet](https://img.shields.io/badge/Leaflet-0E0C0A?style=flat-square&logo=leaflet&logoColor=34D399&labelColor=0E0C0A&color=3A342C)
-
-**[Overview](#overview)** &nbsp;·&nbsp; **[What it does](#what-it-does)** &nbsp;·&nbsp; **[How it works](#how-it-works)** &nbsp;·&nbsp; **[Get running](#get-running)** &nbsp;·&nbsp; **[Data and credits](#data-and-credits)**
-
-</div>
-
-<br>
-
-> **Know what you are breathing now, and what you may breathe tomorrow.**
-> AirTint reads nearby monitoring stations, forecasts the next 24 hours, and compares conditions with a limit based on your health profile.
-
-<br>
-
-<img src="docs/assets/section-01-overview.svg" alt="Section 01: Overview" width="100%">
-
-AirTint is a location-aware air-quality web app. It shows nearby AQI and monitoring stations on a map, hourly forecasts, route exposure comparisons, and personalized alerts. Browser location is requested only with your permission.
-
-<img src="docs/assets/aqi-scale.svg" alt="AQI bands: Good 0 to 50, Moderate 51 to 100, Sensitive 101 to 150, Unhealthy 151 to 200, Very unhealthy 201 to 300, Hazardous 301 and above." width="100%">
-
-<br>
-
-<img src="docs/assets/section-02-features.svg" alt="Section 02: What it does" width="100%">
-
-| Area | What it does |
-| :-- | :-- |
-| **Map** | Nearby monitoring stations, current AQI and a confidence description for the spatial estimate |
-| **Pollutants and conditions** | Pollutant readings, weather and traffic information when providers return data |
-| **24-hour forecast** | Hourly AQI from the registered PyTorch GRU/LSTM ensemble, with uncertainty bounds and clear estimate or stale-data labels |
-| **Personal alerts** | Compares current and forecast AQI with a threshold derived from your health profile |
-| **Trips** | Compares route air-quality exposure, peak AQI, time-weighted AQI and time above AQI limits for supported travel modes |
-| **Exposure history** | Review or delete saved exposure history for your account |
-| **Accounts and themes** | Sign in, edit profile and health settings, and use light, dark or system appearance |
-
-### Personal thresholds
-
-The lowest selected health threshold applies. An alert means AQI is **strictly above** the threshold.
-
-| Profile | Alert threshold (US AQI) |
-| :-- | :--: |
-| Asthma | **50** |
-| Elderly | **75** |
-| Children in the household | **75** |
-| Custom limit | Your configured value when no sensitivity option is selected |
-| No sensitivity selection | **100** |
-
-<br>
-
-<img src="docs/assets/section-03-how-it-works.svg" alt="Section 03: How it works" width="100%">
-
-<img src="docs/assets/architecture.svg" alt="AirTint architecture: React frontend connects to FastAPI backend, forecast model, SQLite, optional InfluxDB, station cache and data providers." width="100%">
-
-### How the forecast is made
-
-1. The service searches for station readings within **50 km** and uses cached hourly PM2.5-derived AQI inputs.
-2. A full model forecast needs 24 consecutive observed hours; gaps are not silently filled with fabricated observations.
-3. The registered ensemble predicts the next 24 hours and calibrated bounds describe uncertainty.
-4. If a suitable window is unavailable, the response explains the limitation or returns a clearly labelled fallback estimate when possible.
-
-Cached readings can be up to 72 hours old. The app labels stale inputs and estimates so they are distinguishable from a forecast based on recent observations. Forecasts can be wrong and are not medical advice.
-
-<br>
-
-<img src="docs/assets/section-04-built-with.svg" alt="Section 04: Built with" width="100%">
-
-| Layer | Technology |
-| :-- | :-- |
-| **Frontend** | React 19, TypeScript, Vite, Leaflet and react-leaflet |
-| **Backend** | Python, FastAPI, Uvicorn, Pydantic and HTTPX |
-| **Forecasting** | PyTorch GRU/LSTM ensemble, NumPy and pandas; registered model files in `ml/model_registry/` |
-| **Accounts and local data** | SQLite |
-| **Optional time series** | InfluxDB Cloud |
-| **External data** | WAQI, OpenAQ, OpenWeatherMap, TomTom, OSRM fallback and Photon place search |
-
-<br>
-
-<img src="docs/assets/section-05-get-running.svg" alt="Section 05: Get running" width="100%">
-
-**Requirements:** Python 3.10 or newer (3.11+ recommended), Node.js and npm. InfluxDB is optional. Provider credentials are needed for the live data sources you plan to use.
-
-### 1. Install backend dependencies
-
-From the repository root:
-
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="AirTint: Air, in color." width="100%">
+</p>
+ 
+<h3 align="center">AirTint turns live air-quality data into decisions:<br>what to breathe, when to go out, which route to take.</h3>
+ 
+<p align="center">
+  <img alt="React" src="https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white">
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white">
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white">
+  <img alt="PyTorch" src="https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white">
+  <img alt="Status" src="https://img.shields.io/badge/status-internship%20project-FB923C?style=for-the-badge">
+</p>
+ 
+<p align="center">
+  <a href="#01--about-airtint">About</a> ·
+  <a href="#02--what-you-can-explore">Features</a> ·
+  <a href="#04--a-look-inside">Screenshots</a> ·
+  <a href="#05--get-airtint-running">Run it</a> ·
+  <a href="#07--how-the-signals-flow">Architecture</a> ·
+  <a href="#11--status-and-honest-limitations">Limitations</a>
+</p>
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 01 · About AirTint
+ 
+AirTint is a location-aware air-quality web app. It combines nearby AQI readings and monitoring stations with weather and traffic context, 24-hour forecasts, health-profile thresholds, route exposure comparisons and saved exposure history.
+ 
+The whole interface is tinted by the **real current AQI**: the accent color, the logo and the glass orb shift with the six bands below. Air, in color.
+ 
+<p align="center">
+  <img src="docs/assets/Six%20adaptive%20atmospheres.png" alt="The six AirTint logo and theme states, from Good through Hazardous AQI" width="100%">
+</p>
+ 
+> AirTint reports environmental information and forecasts. It is not medical advice.
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 02 · What you can explore
+ 
+| Feature | What it helps you do |
+| --- | --- |
+| **Live map and stations** | See AQI near you and at nearby monitoring stations. Location is requested only after you grant permission. |
+| **24-hour forecast** | Check how the air is expected to change before you head out. Results are labeled as model, fallback, stale or unavailable. |
+| **Route exposure** | Compare routes by how much pollution you would breathe, not just by travel time. |
+| **Personal alert limits** | Set a threshold from your health profile and see when conditions cross it. |
+| **Exposure history** | Review saved readings from your own trips and days (sign-in required). |
+| **Adaptive AQI theme** | The accent, logo and orb follow the real current AQI. |
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 03 · How to read the numbers
+ 
+**AQI bands**
+ 
+| AQI | Band |
+| --- | --- |
+| 0–50 | Good |
+| 51–100 | Moderate |
+| 101–150 | Unhealthy for sensitive groups |
+| 151–200 | Unhealthy |
+| 201–300 | Very unhealthy |
+| 300+ | Hazardous |
+ 
+**Personal alert logic.** AirTint uses the *lowest* threshold among the health conditions you select:
+ 
+| Profile | Threshold |
+| --- | --- |
+| Asthma | 50 |
+| Elderly or children | 75 |
+| Otherwise | Your custom value, or the default of 100 |
+ 
+An alert triggers only when the AQI is **strictly greater** than your threshold.
+ 
+**Forecast labels.** A model forecast needs a complete, continuous hourly input window. When that is missing, AirTint says so: results are labeled *fallback*, *stale* or *unavailable* instead of being shown as a full forecast.
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 04 · A look inside
+ 
+<!-- Add your screenshots to docs/assets/screenshots/ using the exact file names below. -->
+ 
+<table>
+  <tr>
+    <td colspan="2" align="center">
+      <!-- Combined home/map and forecast feature -->
+      <img src="docs/assets/forecast.svg" alt="AirTint home, AQI map and 24-hour forecast" width="100%"><br>
+      <sub><b>Home, map and 24-hour forecast.</b> Check live AQI and stations, then see how air quality may change through the day.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <!-- CAPTURE: Route comparison with 3 routes (green cleanest, amber, red highest) -->
+      <img src="docs/assets/trips.svg" alt="Route exposure comparison" width="100%"><br>
+      <sub><b>Route exposure.</b> Cleaner routes in green, higher exposure in red.</sub>
+    </td>
+    <td width="50%" align="center">
+      <!-- CAPTURE: Profile with health thresholds -->
+      <img src="docs/assets/profile.png" alt="Profile and health limits" width="100%"><br>
+      <sub><b>Profile and health limits.</b> Thresholds that match you.</sub>
+    </td>
+  </tr>
+</table>
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 05 · Get AirTint running
+ 
+Three steps. Run them from the repository root unless noted.
+ 
+| Step | What you do |
+| --- | --- |
+| **1 · Prepare** | Create a Python virtual environment, install dependencies, add `backend/.env` |
+| **2 · Start the API** | Run the FastAPI server from `backend/` |
+| **3 · Start the frontend** | Install and run the Vite app from `frontend/` |
+ 
+### Step 1 · Prepare the backend
+ 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-backend.txt
 ```
-
-### 2. Configure the backend
-
-Create `backend/.env`. Keep real credentials private; `.env` files are ignored by Git.
-
-```dotenv
-WAQI_API_TOKEN=your-waqi-token
-OPENAQ_API_KEY=your-openaq-key
-OPENWEATHERMAP_API_KEY=your-openweathermap-key
-TOMTOM_API_KEY=your-tomtom-key
-
-# Optional time-series storage
-INFLUXDB_URL=https://your-instance.example
-INFLUXDB_TOKEN=your-influxdb-token
-INFLUXDB_ORG=your-influxdb-org
-INFLUXDB_BUCKET=aqi_data
-
-# Optional: set this to a persistent mounted directory when deploying the API
-# AIR_TINT_DATA_DIR=/var/data
-# CORS_ORIGINS=https://your-app.vercel.app
-
-# Required for authenticated endpoints; use a random secret of at least 32 bytes
-JWT_SECRET=replace-with-a-random-secret-at-least-32-bytes-long
-
+ 
+<details>
+<summary>macOS / Linux equivalent</summary>
+ 
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-backend.txt
 ```
-
-SQLite databases and local caches are created by the backend as needed. Model forecasts use the registered assets in `ml/model_registry/versions/`.
-
-### 3. Start the backend
-
-In a terminal, from the `backend` directory:
-
+</details>
+ 
+Create `backend/.env` for your local secrets (see [Configuration](#06--configuration)). **Never commit that file.**
+ 
+### Step 2 · Start the API
+ 
+From `backend/`:
+ 
 ```powershell
-uvicorn main:app --reload --reload-dir . --reload-dir ../ml
+python -m uvicorn main:app --reload --reload-dir . --reload-dir ../ml
 ```
-
-### 4. Start the frontend
-
-In a second terminal:
-
+ 
+### Step 3 · Start the frontend
+ 
+From `frontend/`:
+ 
 ```powershell
-cd frontend
 npm ci
 npm run dev
 ```
-
-Open the local URL printed by Vite. The dev server proxies API requests to `http://127.0.0.1:8000`. Geolocation requires browser permission; localhost is considered a secure context by modern browsers.
-
-### Useful commands
-
-Run these frontend commands from `frontend/`:
-
-```powershell
-npm run build
-npm run lint
-npm run preview
+ 
+The Vite dev server runs on port 5173 and proxies API requests to `http://127.0.0.1:8000`.
+ 
+| What | URL |
+| --- | --- |
+| Frontend | `http://localhost:5173` |
+| API root | `http://127.0.0.1:8000/` |
+| Health check | `http://127.0.0.1:8000/health` |
+| Interactive API docs | `http://127.0.0.1:8000/docs` |
+| OpenAPI schema | `http://127.0.0.1:8000/openapi.json` |
+ 
+Other frontend commands: `npm run build`, `npm run lint`, `npm run preview`.
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 06 · Configuration
+ 
+Set these in `backend/.env` locally, or in your host's secret settings. No real values belong in this repository.
+ 
+| Variable | Needed | Used for |
+| --- | --- | --- |
+| `JWT_SECRET` | Required | Signing auth tokens (at least 32 bytes) |
+| `CORS_ORIGINS` | Required in production | Comma-separated browser origins allowed to call the API. Local Vite origins are the default. |
+| `WAQI_API_TOKEN` | Recommended | Current AQI and station data |
+| `OPENAQ_API_KEY` | Recommended | Hourly station data used for forecasts |
+| `OPENWEATHERMAP_API_KEY` | Optional | Weather context |
+| `TOMTOM_API_KEY` | Optional | Live traffic context |
+| `INFLUXDB_URL`, `INFLUXDB_TOKEN`, `INFLUXDB_ORG`, `INFLUXDB_BUCKET` | Optional | Writing environmental and location readings to InfluxDB |
+| `AIR_TINT_DATA_DIR` | Optional | Data root on a persistent disk (stores the user database and live caches) |
+ 
+Frontend variables:
+ 
+| Variable | Used for |
+| --- | --- |
+| `VITE_API_BASE_URL` | HTTPS origin of the deployed API, no trailing slash. Empty by default, so local requests use the proxy. |
+| `VITE_API_TARGET` | Local Vite proxy target for development |
+ 
+> **Warning:** never put backend credentials in `VITE_*` variables. Vite embeds them in public client code.
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 07 · How the signals flow
+ 
+<img src="docs/assets/architecture.svg" alt="AirTint architecture diagram" width="100%">
+ 
+1. The browser asks for location only after you grant permission.
+2. The React app calls the FastAPI backend for the current environment, nearby AQI and stations, forecasts, route exposure, profile and history.
+3. The backend combines WAQI and OpenAQ air data with OpenWeatherMap and TomTom context when configured. Photon handles place search, and OSRM is the routing fallback.
+4. OpenAQ hourly station values are cached in SQLite. The forecast service loads the registered GRU and LSTM models from `ml/model_registry/` and labels fallback, stale and unavailable results.
+5. SQLite stores accounts and exposure history. InfluxDB is optional and only receives readings; it is not the account database.
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 08 · Tech stack
+ 
+| Layer | Technology |
+| --- | --- |
+| Frontend | React, TypeScript, Vite |
+| Backend | Python, FastAPI |
+| Forecast model | GRU + LSTM ensemble (PyTorch), registered in `ml/model_registry/` |
+| Air and context data | WAQI, OpenAQ, OpenWeatherMap, TomTom |
+| Search and routing | Photon, OSRM |
+| Storage | SQLite, optional InfluxDB |
+ 
+<details>
+<summary><b>Project structure</b></summary>
+ 
+```text
+.
+├── frontend/                  React app, styles, Vite and Vercel config
+├── backend/
+│   ├── main.py                FastAPI app, CORS, routers, root and health routes
+│   ├── router/                API routes
+│   ├── services/              Providers, aggregation, forecast, spatial, auth and history
+│   ├── model/                 Pydantic request models and schemas
+│   └── tests/                 Unit and integration tests
+├── ml/
+│   └── model_registry/        Versioned model config, weights, metrics, interval calibration
+├── data/india/station_table.csv   Forecast station coordinates
+├── docs/assets/               README images
+├── scripts/                   Local verification and end-to-end helpers
+├── submission/                Milestone guide and checklist
+├── requirements.txt           Core Python dependencies
+├── requirements-backend.txt   Core plus backend forecast runtime
+└── requirements-ml.txt        Model development and training
 ```
-
-Optional verification scripts run from the repository root after installing their dependencies:
-
-```powershell
-python scripts/verify_database.py
-python scripts/e2e_test.py
-```
-
-FastAPI's interactive API documentation is available at `http://127.0.0.1:8000/docs`. Main routes include `/api/environment/combined`, `/api/aqi/current`, `/api/aqi/stations`, `/api/aqi/estimate`, `/api/forecast/aqi`, `/api/route/exposure` and `/location/exposure-history`. Authenticated routes require a bearer token.
-
-### Deploy the frontend to Vercel
-
-The Vercel project serves the Vite frontend. The FastAPI API must be deployed separately to a host that provides persistent storage for SQLite. Vercel Functions have a read-only filesystem with temporary scratch space, so the current account and exposure databases cannot safely live there.
-
-1. Push this repository to GitHub or another Vercel-connected Git provider, then import it into Vercel.
-2. Set the Vercel **Root Directory** to `frontend`. The checked-in `frontend/vercel.json` configures the Vite build, static output and SPA route fallback.
-3. Add the frontend environment variable `VITE_API_BASE_URL` with the HTTPS origin of the deployed API, such as `https://api.example.com` (no trailing slash). Set it for Production and Preview as needed, then redeploy. Do not put secrets in `VITE_*` variables; frontend variables are public.
-4. Deploy the backend on a Python host with a persistent disk or mounted volume. Install dependencies from the repository root with `pip install -r requirements-backend.txt`; start the service from `backend/` with `uvicorn main:app --host 0.0.0.0 --port $PORT`.
-5. On the API host, set `AIR_TINT_DATA_DIR` to the persistent mount path, `CORS_ORIGINS` to the exact Vercel site origin (for example `https://your-app.vercel.app`), `JWT_SECRET` to a random secret, and the provider credentials needed by your enabled data sources. Keep secrets only in the backend host's environment settings.
-6. Confirm the deployed API's `/health` endpoint is reachable over HTTPS, then redeploy the Vercel frontend after setting its API URL.
-
-`data/india/station_table.csv` is included for forecast station coordinates. The much larger `data/india/clean/` archive is local and ignored by Git, so archive-backed historical data is not included in a fresh deployment unless you provision it separately.
-
-<br>
-
-<img src="docs/assets/section-06-roadmap.svg" alt="Section 06: Project status" width="100%">
-
-- [x] Current AQI, pollutants and nearby stations on a map
-- [x] 24-hour forecast with uncertainty ranges and reliability labels
-- [x] Personal thresholds and forecast alerts
-- [x] Route comparison by air-quality exposure
-- [x] Exposure history
-- [ ] Native Android and iOS applications using Capacitor
-
-<br>
-
-<img src="docs/assets/section-07-credits.svg" alt="Section 07: Data and credits" width="100%">
-
-- Air-quality readings from [WAQI](https://aqicn.org/) and station data from [OpenAQ](https://openaq.org/).
-- Place search by [Photon](https://photon.komoot.io/) and map data by [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
-- Maps rendered with [Leaflet](https://leafletjs.com/).
-- Weather and traffic use OpenWeatherMap and TomTom when configured; OSRM provides a route fallback.
-
-For implementation details, see [technical documentation](docs/TECHNICAL_DOCUMENTATION.md), [milestone 2 documentation](docs/MILESTONE2_TECHNICAL_DOCUMENTATION.md), and the [submission checklist](submission/CHECKLIST.md).
-
-AirTint provides environmental information, not medical advice. AQI readings and forecasts can be incomplete or wrong.
-
-<br>
-
-<div align="center">
-<sub>Built so that the air you breathe is never a surprise.</sub>
-</div>
+</details>
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 09 · API overview
+ 
+Open `/docs` on a running API for exact fields and authentication requirements.
+ 
+<details>
+<summary><b>Main routes</b></summary>
+ 
+| Route | What it does |
+| --- | --- |
+| `GET /health` | API status and optional InfluxDB connectivity |
+| `GET /api/environment/combined` | Combined AQI, weather, traffic and source quality |
+| `GET /api/environment/traffic` | Traffic data |
+| `GET /api/aqi/current` | Current AQI from WAQI |
+| `GET /api/aqi/stations` | Nearby WAQI stations |
+| `GET /api/aqi/estimate` | Spatial AQI estimate |
+| `GET /api/forecast/aqi` | Forecast output (optional auth adds your personal threshold) |
+| `POST /api/route/exposure` | Route exposure comparison |
+| `POST /auth/register`, `POST /auth/login` | Create an account and sign in |
+| `GET /users/me` | Authenticated profile |
+| `PUT /users/me/profile`, `PUT /users/me/health-profile` | Update profile and health profile |
+| `POST /users/me/evaluate` | Personal advisory evaluation |
+| `/location/...` | Location and exposure history |
+| `GET /api/model/info` | Registered model information |
+| `/api/cache/...` | Cache status and operations |
+</details>
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 10 · Roadmap
+ 
+- [ ] Deploy the API with persistent storage, then the frontend
+- [ ] Provision the archive data if historical forecasts are needed in production
+- [ ] City-level analytics
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 11 · Status and honest limitations
+ 
+- **Not deployed yet.** The frontend is planned for Vercel (project Root Directory `frontend`). The backend is planned for a paid Render web service with a persistent disk mounted at `/var/data` and `AIR_TINT_DATA_DIR=/var/data`.
+- **Persistent storage is required.** SQLite stores accounts and history, so a host without a persistent disk will lose them. Free Render web services do not support persistent disks.
+- **Forecasts need a complete input window.** Without one, results are labeled fallback, stale or unavailable.
+- **Large archive data is not in the repo.** `data/india/clean/` is ignored by Git, so archive-backed historical forecasts may be unavailable on a fresh deployment.
+- **Push notifications were removed on purpose.** They are not part of the current product.
+- **Heavier backend build.** `requirements-backend.txt` includes PyTorch. Use a plan with enough memory for inference.
+- **Location is permission-gated.** The app does not assume a location.
+ 
+<img src="docs/assets/divider.svg" alt="" width="100%">
+ 
+## 12 · Credits
+ 
+Built solo by **[Your name]** during an internship at **[Company name]**.
+Mentor: **[Mentor name]** · Coordinator: **[Coordinator name]**
+ 
+Data and services: WAQI, OpenAQ, OpenWeatherMap, TomTom, Photon, OSRM.
+ 
+License: [license]
+ 
+<p align="center"><sub>AirTint · Air, in color.</sub></p>
+ 

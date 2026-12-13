@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import { authFetch, setSession } from '../services/auth';
 import type { AuthResponse } from '../services/auth';
 import ThemeToggle from './ThemeToggle';
+import AqiStateLogo from './AqiStateLogo';
 
 interface AuthPageProps {
   onAuthenticated: (username: string) => void;
@@ -68,12 +69,7 @@ export default function AuthPage({ onAuthenticated, theme, onToggleTheme }: Auth
       </div>
       <section className="auth-card" aria-labelledby="auth-title">
         <a className="wordmark auth-wordmark" href="/" aria-label="AirTint home">
-          <img
-            className={`wordmark-logo wordmark-logo-${theme}`}
-            src={theme === 'dark' ? '/airtint-logo-light.svg' : '/airtint-logo-dark.svg'}
-            alt=""
-            aria-hidden="true"
-          />
+          <AqiStateLogo theme={theme} />
           <span><strong>AirTint</strong><small>Air near you</small></span>
         </a>
         <p className="eyebrow">PERSONAL AIR QUALITY</p>

@@ -83,18 +83,6 @@ html[data-aqi-state="unhealthy"] { --state-accent: #F87171; --accent: #F87171; -
 html[data-aqi-state="very-unhealthy"] { --state-accent: #B58CF0; --accent: #B58CF0; --accent-glow: #4B2A7A; --canvas-tint: #0D0A12; }
 html[data-aqi-state="hazardous"] { --state-accent: #FF5C4D; --accent: #FF5C4D; --accent-glow: #8A1F14; --canvas-tint: #0A0606; }
 
-.aqi-theme-preview {
-  margin: 0 0 14px;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--state-accent, var(--aqi-good)) 45%, var(--glass-border));
-  border-radius: 14px;
-  color: var(--ink);
-  background: color-mix(in srgb, var(--state-accent, var(--aqi-good)) 12%, var(--glass));
-  font-size: 12px;
-  line-height: 1.5;
-}
-.aqi-theme-preview code { color: var(--state-accent, var(--aqi-good)); font: inherit; font-weight: 700; }
-
 html[data-theme="dark"] {
   --canvas: #0E0C0A;
   --glass: #FFFFFF16;
@@ -168,8 +156,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .dashboard-shell .app-header { min-height: 76px; border-color: color-mix(in srgb, var(--ink) 9%, transparent); background: color-mix(in srgb, var(--canvas) 76%, transparent); backdrop-filter: var(--glass-filter); }
 .mobile-location-chip { display: none; }
 .wordmark-mark { border-radius: var(--radius-brand); color: var(--ink-on-accent); background: var(--accent); }
-.wordmark-logo { display: block; width: 42px; height: 42px; flex: 0 0 42px; object-fit: contain; }
-.wordmark-logo-light { filter: brightness(0) saturate(100%) opacity(.78); }
+.wordmark-logo { display: block; width: 42px; height: 42px; flex: 0 0 42px; --logo-core: #8FE3BF; --logo-mid: #198A64; --logo-edge: #0A3A2D; --logo-glow: #34D399; }
+.wordmark-logo svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.wordmark-logo-glow { opacity: .35; }
+.wordmark-logo-rim { fill: none; stroke: #fff; stroke-opacity: .45; }
+.wordmark-logo-highlight { fill: #fff; fill-opacity: .22; filter: blur(3px); }
+.wordmark-logo path { fill: none; stroke: #fff; stroke-linecap: round; stroke-width: 1.8; }
+.wordmark-logo path:nth-of-type(1) { stroke-opacity: .9; }
+.wordmark-logo path:nth-of-type(2) { stroke-opacity: .7; stroke-width: 1.6; }
+.wordmark-logo path:nth-of-type(3) { stroke-opacity: .5; stroke-width: 1.4; }
+.wordmark-logo-light { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--logo-glow) 60%, transparent)); }
+.wordmark-logo-dark { filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--logo-edge) 45%, transparent)); }
+html[data-aqi-state="good"] .wordmark-logo { --logo-core: #8FE3BF; --logo-mid: #198A64; --logo-edge: #0A3A2D; --logo-glow: #34D399; }
+html[data-aqi-state="moderate"] .wordmark-logo { --logo-core: #EBCB6E; --logo-mid: #A07F12; --logo-edge: #4A3906; --logo-glow: #F2C94C; }
+html[data-aqi-state="sensitive"] .wordmark-logo { --logo-core: #EE9C5E; --logo-mid: #A9552A; --logo-edge: #4F2412; --logo-glow: #FB923C; }
+html[data-aqi-state="unhealthy"] .wordmark-logo { --logo-core: #F0948C; --logo-mid: #B23B3C; --logo-edge: #521A1C; --logo-glow: #F87171; }
+html[data-aqi-state="very-unhealthy"] .wordmark-logo { --logo-core: #CDB2F2; --logo-mid: #7C52BD; --logo-edge: #36205A; --logo-glow: #B58CF0; }
+html[data-aqi-state="hazardous"] .wordmark-logo { --logo-core: #F77D70; --logo-mid: #B92D3E; --logo-edge: #571019; --logo-glow: #FF5C4D; }
 .app-root a.wordmark,
 .app-root a.wordmark:visited,
 .app-root a.wordmark:hover,
