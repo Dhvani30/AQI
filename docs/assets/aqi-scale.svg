@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 96" width="1200" height="96" role="img" aria-label="AQI bands: Good 0 to 50, Moderate 51 to 100, Sensitive 101 to 150, Unhealthy 151 to 200, Very unhealthy 201 to 300, Hazardous 301 and above.">
+  <rect x="1" y="1" width="1198" height="94" rx="14" fill="#0E0C0A" stroke="#3A342C"/>
+  <rect x="12" y="14" width="186" height="10" rx="5" fill="#34D399"/>
+  <text x="12" y="52" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#F7F6F1">Good</text>
+  <text x="12" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#B8B5AE">AQI 0-50</text>
+  <rect x="204" y="14" width="186" height="10" rx="5" fill="#FACC15"/>
+  <text x="204" y="52" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#F7F6F1">Moderate</text>
+  <text x="204" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#B8B5AE">AQI 51-100</text>
+  <rect x="396" y="14" width="186" height="10" rx="5" fill="#FB923C"/>
+  <text x="396" y="52" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#F7F6F1">Sensitive</text>
+  <text x="396" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#B8B5AE">AQI 101-150</text>
+  <rect x="588" y="14" width="186" height="10" rx="5" fill="#F87171"/>
+  <text x="588" y="52" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#F7F6F1">Unhealthy</text>
+  <text x="588" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#B8B5AE">AQI 151-200</text>
+  <rect x="780" y="14" width="186" height="10" rx="5" fill="#C084FC"/>
+  <text x="780" y="52" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#F7F6F1">Very unhealthy</text>
+  <text x="780" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#B8B5AE">AQI 201-300</text>
+  <rect x="972" y="14" width="186" height="10" rx="5" fill="#BE123C"/>
+  <text x="972" y="52" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#F7F6F1">Hazardous</text>
+  <text x="972" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#B8B5AE">AQI 301+</text>
+</svg>

@@ -83,6 +83,18 @@ html[data-aqi-state="unhealthy"] { --state-accent: #F87171; --accent: #F87171; -
 html[data-aqi-state="very-unhealthy"] { --state-accent: #B58CF0; --accent: #B58CF0; --accent-glow: #4B2A7A; --canvas-tint: #0D0A12; }
 html[data-aqi-state="hazardous"] { --state-accent: #FF5C4D; --accent: #FF5C4D; --accent-glow: #8A1F14; --canvas-tint: #0A0606; }
 
+.aqi-theme-preview {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--state-accent, var(--aqi-good)) 45%, var(--glass-border));
+  border-radius: 14px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--state-accent, var(--aqi-good)) 12%, var(--glass));
+  font-size: 12px;
+  line-height: 1.5;
+}
+.aqi-theme-preview code { color: var(--state-accent, var(--aqi-good)); font: inherit; font-weight: 700; }
+
 html[data-theme="dark"] {
   --canvas: #0E0C0A;
   --glass: #FFFFFF16;

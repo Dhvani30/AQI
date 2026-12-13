@@ -42,6 +42,7 @@ dist/
 dist-ssr/
 coverage/
 .vite/
+/Frontends/
 playwright-report/
 test-results/
 
@@ -54,7 +55,10 @@ pnpm-debug.log*
 
 # Local screenshots and review artifacts
 screenshots/
-docs/
+docs/*
+!docs/assets/
+docs/assets/*
+!docs/assets/**
 .ipynb_checkpoints/
 _to_delete/
 
@@ -84,3 +88,4 @@ docs/screenshots/
 design-reference/
 README_old.md
 
+Frontends/

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 64" width="1200" height="64" role="img" aria-label="Section 04: Built With">
+  <defs><linearGradient id="b" x1="0" x2="1" y1="0" y2="0"><stop offset="0.00" stop-color="#34D399"/><stop offset="0.20" stop-color="#FACC15"/><stop offset="0.40" stop-color="#FB923C"/><stop offset="0.60" stop-color="#F87171"/><stop offset="0.80" stop-color="#C084FC"/><stop offset="1.00" stop-color="#BE123C"/></linearGradient></defs>
+  <rect x="1" y="1" width="1198" height="62" rx="12" fill="#17140F" stroke="#3A342C"/>
+  <rect x="1" y="1" width="6" height="62" rx="3" fill="#FB923C"/>
+  <text x="32" y="40" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" fill="#FB923C" letter-spacing="2">04</text>
+  <text x="78" y="40" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="20" font-weight="700" fill="#F7F6F1" letter-spacing="3.5">BUILT WITH</text>
+  <rect x="640" y="30" width="520" height="3" rx="1.5" fill="url(#b)" fill-opacity="0.8"/>
+</svg>
