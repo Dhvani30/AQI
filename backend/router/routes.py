@@ -88,6 +88,8 @@ def route_exposure(request: RouteExposureRequest):
             "duration_s": item["duration_s"],
             "routing_provider": item["provider"],
             "traffic_aware": item.get("traffic_aware", False),
+            "traffic_delay_s": item.get("traffic_delay_s"),
+            "no_traffic_duration_s": item.get("no_traffic_duration_s"),
             "geometry": geometry,
             "worst_stretch": item.get("peak_segment_aqi"),
             "time_above_limit_pct": item.get("time_above_limit_pct", _time_above_limit_pct(item, request.limit)),

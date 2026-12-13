@@ -27,6 +27,8 @@ export interface TrafficInfo {
   status?: 'ok' | 'unavailable';
   reason?: string | null;
   label?: 'Light' | 'Moderate' | 'Heavy' | null;
+  source?: 'tomtom' | 'historical_tomtom_model' | 'time_of_day_fallback';
+  training_samples?: number | null;
   slowdown_pct?: number | null;
   segments_used?: number;
   average_current_speed?: number | null;
@@ -77,8 +79,9 @@ export interface AqiForecastPoint {
   timestamp: string;
   hour_ahead: number;
   aqi: number;
-  lower: number;
-  upper: number;
+  lower: number | null;
+  upper: number | null;
+  is_estimate?: boolean;
   category: string;
   color_name: string;
   guidance: { general_public?: string; sensitive_groups?: string };
@@ -86,10 +89,18 @@ export interface AqiForecastPoint {
 
 export interface AqiForecastResponse {
   status?: string;
+  reason_code?: string | null;
   reason?: string | null;
+  source_label?: string | null;
+  source_url?: string | null;
+  is_stale?: boolean;
+  is_estimate?: boolean;
+  is_model_forecast?: boolean;
+  estimate_reason?: string | null;
   forecast: AqiForecastPoint[];
   data_source: 'live' | 'archive';
   data_as_of?: string | null;
+  forecast_from?: string | null;
   hours_old?: number | null;
   interpolated_hours?: number;
 }
@@ -166,6 +177,8 @@ export interface RouteExposureRoute {
   duration_s: number;
   routing_provider: string;
   traffic_aware: boolean;
+  traffic_delay_s: number | null;
+  no_traffic_duration_s: number | null;
   exposure_status: string;
   exposure: {
     time_weighted_mean_aqi: number | null;
@@ -260,14 +273,25 @@ export function getCombinedEnvironment(
   return getJson<CombinedEnvironmentResponse>(`/api/environment/combined?${query}`, signal);
 }
 
+export function getTraffic(
+  lat: number,
+  lon: number,
+  signal: AbortSignal,
+): Promise<TrafficInfo> {
+  const query = new URLSearchParams({ lat: String(lat), lon: String(lon) });
+  return getJson<TrafficInfo>(`/api/environment/traffic?${query}`, signal);
+}
+
 export function getAqiForecast(
   lat: number,
   lon: number,
   signal: AbortSignal,
   asOf?: string,
+  fallbackAqi?: number | null,
 ): Promise<AqiForecastResponse> {
   const query = new URLSearchParams({ lat: String(lat), lon: String(lon), hours: '24' });
   if (asOf) query.set('as_of', asOf);
+  if (fallbackAqi !== null && fallbackAqi !== undefined) query.set('fallback_aqi', String(fallbackAqi));
   return getJson<AqiForecastResponse>(`/api/forecast/aqi?${query}`, signal);
 }
 

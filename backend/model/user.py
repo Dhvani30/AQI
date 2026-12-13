@@ -8,6 +8,11 @@ class HealthProfile(BaseModel):
     custom_threshold: int | None = Field(default=None, ge=0, le=500)
 
 
+class AccountProfileUpdate(BaseModel):
+    username: str = Field(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_.-]+$")
+    email: str = Field(min_length=3, max_length=254)
+
+
 class AuthRegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_.-]+$")
     email: str = Field(min_length=3, max_length=254)

@@ -21,7 +21,7 @@ flowchart LR
   A --> X
 ```
 
-The API loads the champion package at startup. Forecast inputs come from either cleaned parquet archive files or OpenAQ live hourly observations. Spatial estimates use available station AQI at the requested hour. Route exposure requests alternatives from TomTom with OSRM fallback, then samples AQI along route segments.
+The API loads the champion package at startup. Forecast inputs come from either cleaned parquet archive files or OpenAQ live hourly observations. Spatial estimates use available station AQI at the requested hour. Route exposure requests prefer traffic-aware alternatives from TomTom, fall back to non-traffic-aware OSRM routes if needed, then sample AQI along route segments.
 
 ## Data sources and preparation
 

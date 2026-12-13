@@ -79,6 +79,7 @@ class RouteComparisonTests(unittest.TestCase):
             down = route_compare.compare_routes((19, 72), (19.1, 72.1), "2026-11-28T08:00:00Z", "2026-11-18T00:30:00Z")
         self.assertEqual(down["status"], "routing_unavailable")
         self.assertIn("unavailable", down["reason"])
+        self.assertIn("no route was estimated", down["message"])
 
     def test_unavailable_forecast_uses_observed_fallback(self):
         import forecast_source

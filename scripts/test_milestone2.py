@@ -66,7 +66,7 @@ def run():
     check('Route same origin/destination','422',lambda:(lambda r:(r.status_code==422,f'HTTP {r.status_code}'))(post('/api/route/exposure',{'origin':pts['Mumbai'],'destination':pts['Mumbai'],'as_of':ARCH})))
     check('Route invalid coordinates','422',lambda:(lambda r:(r.status_code==422,f'HTTP {r.status_code}'))(post('/api/route/exposure',{'origin':{'lat':91,'lon':20},'destination':pts['Mumbai'],'as_of':ARCH})))
     def provider_failure():
-        port='8009'; env=os.environ.copy(); env['TOMTOM_API_KEY']='invalid-test-key'; env['OSRM_ENDPOINT']='http://127.0.0.1:1/route/v1'
+        port='8009'; env=os.environ.copy(); env['TOMTOM_API_KEY']='invalid-test-key'
         proc=subprocess.Popen([sys.executable,'-m','uvicorn','main:app','--host','127.0.0.1','--port',port],cwd=str(__import__('pathlib').Path(__file__).resolve().parents[1]/'backend'),env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         try:
             ready=False
@@ -76,7 +76,7 @@ def run():
                 except requests.RequestException: time.sleep(.5)
             if not ready: return False,'override server failed to start'
             r=requests.post(f'http://127.0.0.1:{port}/api/route/exposure',json={'origin':pts['Mumbai'],'destination':pts['Delhi'],'as_of':ARCH,'depart_at':ARCH},timeout=35)
-            return r.status_code==502,f'HTTP {r.status_code}; invalid TomTom key and unreachable OSRM'
+            return r.status_code==502,f'HTTP {r.status_code}; invalid TomTom key'
         finally:
             proc.terminate()
             try: proc.wait(timeout=5)

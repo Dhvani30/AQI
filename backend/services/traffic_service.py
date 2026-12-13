@@ -1,6 +1,10 @@
 import asyncio
+from contextlib import closing
+import logging
 import math
 import os
+import sqlite3
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -8,140 +12,299 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 
-load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env")
+load_dotenv()
 
-_URL = "https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json"
-_CACHE_SECONDS = 300
-_cache: dict[tuple[float, float], tuple[float, dict]] = {}
-_cache_lock = asyncio.Lock()
+from services.storage_paths import LIVE_CACHE_DIR
+
+TOMTOM_API_KEY = os.getenv("TOMTOM_API_KEY")
+TOMTOM_FLOW_URL = "https://api.tomtom.com/traffic/services/4/flowSegmentData/relative0/10/json"
+CACHE_SECONDS = 300
+HISTORY_DAYS = 90
+HISTORY_DB_PATH = LIVE_CACHE_DIR / "traffic.sqlite"
+_cache: dict[str, tuple[float, dict]] = {}
+_inflight: dict[str, asyncio.Task] = {}
+_history_lock = threading.Lock()
+_logger = logging.getLogger(__name__)
+
+
+def _label(index: float) -> str:
+    if index < 15:
+        return "Light"
+    if index <= 35:
+        return "Moderate"
+    return "Heavy"
 
 
 def _points(lat: float, lon: float) -> list[tuple[float, float]]:
-    """Center and six points on an approximately 800 m ring."""
-    points = [(lat, lon)]
-    radius_m = 800
-    lat_radius = radius_m / 111_320
-    lon_radius = radius_m / (111_320 * max(0.01, math.cos(math.radians(lat))))
-    for angle in range(0, 360, 60):
-        radians = math.radians(angle)
-        points.append((lat + lat_radius * math.cos(radians), lon + lon_radius * math.sin(radians)))
-    return points
+    offset = 0.003
+    return [
+        (lat, lon),
+        (lat + offset, lon),
+        (lat - offset, lon),
+        (lat, lon + offset),
+        (lat, lon - offset),
+        (lat + offset, lon + offset),
+        (lat - offset, lon - offset),
+    ]
 
 
-def _main_road(segment: dict) -> bool:
-    frc = segment.get("frc")
-    if frc is not None and str(frc).strip():
-        return str(frc).strip().upper() in {"FRC0", "FRC1", "FRC2", "FRC3"}
-    try:
-        return float(segment.get("freeFlowSpeed")) >= 25
-    except (TypeError, ValueError):
-        return False
+def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    lat_delta = math.radians(lat2 - lat1)
+    lon_delta = math.radians(lon2 - lon1)
+    value = (
+        math.sin(lat_delta / 2) ** 2
+        + math.cos(math.radians(lat1))
+        * math.cos(math.radians(lat2))
+        * math.sin(lon_delta / 2) ** 2
+    )
+    return 6371 * 2 * math.asin(math.sqrt(value))
 
 
-def _has_valid_speeds(segment: dict) -> bool:
-    try:
-        current = float(segment["currentSpeed"])
-        free_flow = float(segment["freeFlowSpeed"])
-    except (KeyError, TypeError, ValueError):
-        return False
-    return math.isfinite(current) and math.isfinite(free_flow) and current >= 0 and free_flow > 0
+def _save_observation(lat: float, lon: float, index: float, observed_at: datetime) -> None:
+    cutoff = (observed_at - timedelta(days=HISTORY_DAYS)).isoformat()
+    with _history_lock:
+        HISTORY_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(HISTORY_DB_PATH)) as connection, connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS tomtom_traffic_observations (
+                    observed_at TEXT NOT NULL,
+                    latitude REAL NOT NULL,
+                    longitude REAL NOT NULL,
+                    traffic_index REAL NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                "INSERT INTO tomtom_traffic_observations VALUES (?, ?, ?, ?)",
+                (observed_at.isoformat(), lat, lon, index),
+            )
+            connection.execute(
+                "DELETE FROM tomtom_traffic_observations WHERE observed_at < ?",
+                (cutoff,),
+            )
+
+
+def _historical_estimate(lat: float, lon: float, now: datetime) -> dict | None:
+    cutoff = (now - timedelta(days=HISTORY_DAYS)).isoformat()
+    with _history_lock:
+        if not HISTORY_DB_PATH.exists():
+            return None
+        try:
+            with closing(sqlite3.connect(HISTORY_DB_PATH)) as connection:
+                rows = connection.execute(
+                    """
+                    SELECT observed_at, latitude, longitude, traffic_index
+                    FROM tomtom_traffic_observations
+                    WHERE observed_at >= ?
+                    """,
+                    (cutoff,),
+                ).fetchall()
+        except (sqlite3.Error, OSError):
+            _logger.warning("Could not read saved TomTom traffic history", exc_info=True)
+            return None
+
+    target_local = now + timedelta(minutes=lon * 4)
+    target_weekend = target_local.weekday() >= 5
+    weighted_total = 0.0
+    weight_total = 0.0
+    sample_dates = set()
+    sample_count = 0
+
+    for observed_at, sample_lat, sample_lon, traffic_index in rows:
+        try:
+            timestamp = datetime.fromisoformat(observed_at)
+            if timestamp.tzinfo is None:
+                timestamp = timestamp.replace(tzinfo=timezone.utc)
+            timestamp = timestamp.astimezone(timezone.utc)
+            sample_local = timestamp + timedelta(minutes=sample_lon * 4)
+            if (sample_local.weekday() >= 5) != target_weekend:
+                continue
+            distance = _distance_km(lat, lon, sample_lat, sample_lon)
+            hour_delta = abs(sample_local.hour + sample_local.minute / 60 - (target_local.hour + target_local.minute / 60))
+            hour_delta = min(hour_delta, 24 - hour_delta)
+            if distance > 15 or hour_delta > 6:
+                continue
+            age_days = max(0.0, (now - timestamp).total_seconds() / 86400)
+            weight = math.exp(-distance / 4) * math.exp(-hour_delta / 3) * math.exp(-age_days / 45)
+            weighted_total += float(traffic_index) * weight
+            weight_total += weight
+            sample_dates.add(sample_local.date())
+            sample_count += 1
+        except (TypeError, ValueError, OverflowError):
+            _logger.debug("Skipping invalid saved TomTom traffic observation")
+
+    if not weight_total:
+        return None
+
+    index = weighted_total / weight_total
+    confidence = "high" if sample_count >= 20 and len(sample_dates) >= 5 else (
+        "medium" if sample_count >= 5 and len(sample_dates) >= 2 else "low"
+    )
+    return {
+        "status": "ok",
+        "index": round(index, 1),
+        "label": _label(index),
+        "traffic_index": round(index, 1),
+        "slowdown_pct": None,
+        "slowed_road_segments": 0,
+        "segments_used": 0,
+        "average_current_speed_kmh": None,
+        "average_free_flow_speed_kmh": None,
+        "average_current_speed": None,
+        "current_speed": None,
+        "free_flow_speed": None,
+        "road_closed": None,
+        "jam_factor": None,
+        "speed_limit": None,
+        "source": "historical_tomtom_model",
+        "confidence": confidence,
+        "training_samples": sample_count,
+        "is_estimate": True,
+        "reason": None,
+    }
+
+
+def _estimate_traffic(lat: float, lon: float) -> dict:
+    now = datetime.now(timezone.utc)
+    historical = _historical_estimate(lat, lon, now)
+    if historical:
+        return historical
+
+    local_time = now + timedelta(minutes=lon * 4)
+    hour = local_time.hour
+    weekday = local_time.weekday() < 5
+    if weekday and (7 <= hour <= 9 or 16 <= hour <= 19):
+        index = 65.0
+    elif 10 <= hour <= 15:
+        index = 35.0
+    else:
+        index = 10.0
+    return {
+        "status": "ok",
+        "index": index,
+        "label": _label(index),
+        "traffic_index": index,
+        "slowdown_pct": None,
+        "slowed_road_segments": 0,
+        "segments_used": 0,
+        "average_current_speed_kmh": None,
+        "average_free_flow_speed_kmh": None,
+        "average_current_speed": None,
+        "current_speed": None,
+        "free_flow_speed": None,
+        "road_closed": None,
+        "jam_factor": None,
+        "speed_limit": None,
+        "source": "time_of_day_fallback",
+        "confidence": "low",
+        "training_samples": 0,
+        "is_estimate": True,
+        "reason": None,
+    }
+
+
+def _flow_data(payload: dict) -> dict | None:
+    if not isinstance(payload, dict):
+        return None
+    segment = payload.get("flowSegmentData")
+    if not isinstance(segment, dict):
+        return None
+    current = segment.get("currentSpeed")
+    free_flow = segment.get("freeFlowSpeed")
+    if not isinstance(current, (int, float)) or not isinstance(free_flow, (int, float)) or free_flow <= 0:
+        return None
+    return {
+        "current": float(current),
+        "free_flow": float(free_flow),
+        "ratio": max(0.0, min(1.0, float(current) / float(free_flow))),
+    }
 
 
 def _aggregate(segments: list[dict]) -> dict:
-    valid_segments = [segment for segment in segments if _has_valid_speeds(segment)]
-    main_roads = [segment for segment in valid_segments if _main_road(segment)]
-    using_local_roads = len(main_roads) < 2
-    used = valid_segments if using_local_roads else main_roads
-    if not used:
-        return {
-            "status": "unavailable", "reason": "no usable road-speed data nearby", "label": None,
-            "slowdown_pct": None, "segments_used": len(used), "average_current_speed": None,
-            "confidence": None, "current_speed": None, "free_flow_speed": None,
-            "traffic_index": None, "road_closed": None, "jam_factor": None, "speed_limit": None,
-        }
-    current_total = sum(float(s["currentSpeed"]) for s in used)
-    free_total = sum(float(s["freeFlowSpeed"]) for s in used)
-    slowdown = max(0.0, 1 - current_total / free_total) * 100
-    label = "Light" if slowdown < 15 else "Moderate" if slowdown <= 35 else "Heavy"
-    current_avg = current_total / len(used)
-    free_avg = free_total / len(used)
-    jam_values = [float(s["jamFactor"]) for s in used if s.get("jamFactor") is not None]
-    limit_values = [float(s["speedLimit"]) for s in used if s.get("speedLimit") is not None]
+    if not segments:
+        raise ValueError("TomTom returned no usable traffic flow segments")
+    avg_ratio = sum(segment["ratio"] for segment in segments) / len(segments)
+    index = (1 - avg_ratio) * 100
+    average_current = round(
+        sum(segment["current"] for segment in segments) / len(segments), 1
+    )
+    average_free_flow = round(
+        sum(segment["free_flow"] for segment in segments) / len(segments), 1
+    )
     return {
         "status": "ok",
-        "reason": "Using local roads because fewer than two major roads were available." if using_local_roads else None,
-        "label": label,
-        "slowdown_pct": round(slowdown, 1), "segments_used": len(used),
-        "average_current_speed": round(current_avg, 1),
-        "confidence": "low" if using_local_roads else "high" if len(used) >= 4 else "medium",
-        # Keep legacy response keys for existing API clients.
-        "current_speed": round(current_avg, 1), "free_flow_speed": round(free_avg, 1),
-        "traffic_index": round(slowdown, 2),
-        "road_closed": any(s.get("roadClosed") is True for s in used),
-        "jam_factor": round(sum(jam_values) / len(jam_values), 1) if jam_values else None,
-        "speed_limit": round(sum(limit_values) / len(limit_values), 1) if limit_values else None,
+        "index": round(index, 1),
+        "label": _label(index),
+        "traffic_index": round(index, 1),
+        "slowdown_pct": round(index, 1),
+        "slowed_road_segments": sum(segment["ratio"] < 0.7 for segment in segments),
+        "segments_used": len(segments),
+        "average_current_speed_kmh": average_current,
+        "average_free_flow_speed_kmh": average_free_flow,
+        "average_current_speed": average_current,
+        "current_speed": average_current,
+        "free_flow_speed": average_free_flow,
+        "road_closed": None,
+        "jam_factor": None,
+        "speed_limit": None,
+        "source": "tomtom",
+        "confidence": "high" if len(segments) >= 5 else "medium",
+        "training_samples": None,
+        "is_estimate": False,
+        "reason": None,
     }
 
 
-def _estimate_traffic(longitude: float, reason: str) -> dict:
-    # Approximate local solar time from longitude without an external timezone lookup.
-    local_time = datetime.now(timezone.utc) + timedelta(minutes=longitude * 4)
-    hour = local_time.hour
-    weekday = local_time.weekday() < 5
-    if weekday and (7 <= hour < 10 or 16 <= hour < 20):
-        label, index = "Heavy", 65.0
-    elif 6 <= hour < 22:
-        label, index = "Moderate", 35.0
-    else:
-        label, index = "Light", 10.0
-    return {
-        "status": "ok", "is_estimate": True,
-        "reason": f"{reason} Showing a low-confidence time-of-day estimate.",
-        "label": label, "slowdown_pct": index, "segments_used": 0,
-        "average_current_speed": None, "confidence": "low",
-        "current_speed": None, "free_flow_speed": None,
-        "traffic_index": index, "road_closed": None, "jam_factor": None, "speed_limit": None,
-    }
+async def _fetch_traffic_data(lat: float, lon: float, key: str) -> dict:
+    api_key = TOMTOM_API_KEY or os.getenv("TOMTOM_API_KEY")
+    if api_key:
+        params = {"key": api_key}
+        timeout = httpx.Timeout(8.0, connect=3.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async def fetch(point: tuple[float, float]) -> dict | None:
+                point_lat, point_lon = point
+                try:
+                    response = await client.get(
+                        TOMTOM_FLOW_URL,
+                        params={**params, "point": f"{point_lat},{point_lon}"},
+                    )
+                    response.raise_for_status()
+                    return _flow_data(response.json())
+                except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+                    return None
 
-
-async def get_traffic_data(lat: float, lon: float):
-    cache_key = (round(lat, 3), round(lon, 3))
-    now = time.monotonic()
-    async with _cache_lock:
-        cached = _cache.get(cache_key)
-        if cached and now - cached[0] < _CACHE_SECONDS:
-            return dict(cached[1])
-
-    key = os.getenv("TOMTOM_API_KEY")
-    if not key:
-        result = _estimate_traffic(lon, "TomTom traffic is not configured.")
-    else:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
-            async def fetch(point):
-                response = await client.get(
-                    _URL,
-                    params={"point": f"{point[0]},{point[1]}", "key": key},
-                )
-                response.raise_for_status()
-                payload = response.json()
-                segment = payload.get("flowSegmentData") or {}
-                return segment if segment else None
-
-            responses = await asyncio.gather(*(fetch(point) for point in _points(lat, lon)), return_exceptions=True)
-        segments = [r for r in responses if isinstance(r, dict)]
-        if not segments and any(isinstance(r, Exception) for r in responses):
-            error = next(r for r in responses if isinstance(r, Exception))
-            if isinstance(error, httpx.TimeoutException):
-                reason = "TomTom traffic timed out."
-            elif isinstance(error, httpx.HTTPStatusError) and error.response is not None:
-                reason = f"TomTom traffic returned HTTP {error.response.status_code}."
-            else:
-                reason = "TomTom traffic could not be reached."
-            result = _estimate_traffic(lon, reason)
-        else:
+            results = await asyncio.gather(*(fetch(point) for point in _points(lat, lon)))
+        segments = [result for result in results if result]
+        if segments:
             result = _aggregate(segments)
-            if result["status"] == "unavailable":
-                result = _estimate_traffic(lon, "No usable road-speed readings were returned nearby.")
-    async with _cache_lock:
-        _cache[cache_key] = (time.monotonic(), result)
-    return dict(result)
+            try:
+                _save_observation(lat, lon, result["index"], datetime.now(timezone.utc))
+            except (sqlite3.Error, OSError):
+                _logger.warning("Could not save TomTom traffic history", exc_info=True)
+            _cache[key] = (time.monotonic(), result)
+            return result
+
+    result = _estimate_traffic(lat, lon)
+    _cache[key] = (time.monotonic(), result)
+    return result
+
+
+async def get_traffic_data(lat: float, lon: float) -> dict:
+    key = f"{round(lat, 3)}:{round(lon, 3)}"
+    now_monotonic = time.monotonic()
+    cached = _cache.get(key)
+    if cached and now_monotonic - cached[0] < CACHE_SECONDS:
+        return dict(cached[1])
+
+    task = _inflight.get(key)
+    if task is None:
+        task = asyncio.create_task(_fetch_traffic_data(lat, lon, key))
+        _inflight[key] = task
+
+        def clear_inflight(completed: asyncio.Task) -> None:
+            if _inflight.get(key) is completed:
+                _inflight.pop(key, None)
+
+        task.add_done_callback(clear_inflight)
+    return dict(await asyncio.shield(task))

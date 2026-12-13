@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CircleMarker, MapContainer, Polyline, TileLayer, useMap } from 'react-leaflet';
+import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet';
 
 import { useGeolocation } from '../hooks/useGeolocation';
 import type { UserLocation } from '../hooks/useGeolocation';
@@ -17,6 +17,7 @@ import type {
   RouteExposureRoute,
   RouteGeometryPoint,
 } from '../services/api';
+import AqiForecastChart from './AqiForecastChart';
 
 type SelectedPlace = PlaceSuggestion;
 
@@ -48,23 +49,41 @@ function usePlaceSuggestions(query: string) {
     if (searchQuery.length < 3 || coordinatesFromQuery(searchQuery)) return;
 
     const controller = new AbortController();
+    let requestTimeoutId: number | undefined;
+    let timedOut = false;
     const timeoutId = window.setTimeout(() => {
       setResponse({ query: searchQuery, suggestions: [], loading: true, error: null });
+      requestTimeoutId = window.setTimeout(() => {
+        timedOut = true;
+        setResponse({
+          query: searchQuery,
+          suggestions: [],
+          loading: false,
+          error: 'Place search timed out. Please try again.',
+        });
+        controller.abort();
+      }, 10_000);
       searchPlaces(searchQuery, controller.signal)
-        .then((suggestions) => setResponse({ query: searchQuery, suggestions, loading: false, error: null }))
+        .then((suggestions) => {
+          if (!timedOut) setResponse({ query: searchQuery, suggestions, loading: false, error: null });
+        })
         .catch((cause: unknown) => {
-          if (cause instanceof Error && cause.name === 'AbortError') return;
+          if (timedOut || (cause instanceof Error && cause.name === 'AbortError')) return;
           setResponse({
             query: searchQuery,
             suggestions: [],
             loading: false,
             error: cause instanceof Error ? cause.message : 'Place search is unavailable.',
           });
+        })
+        .finally(() => {
+          if (requestTimeoutId !== undefined) window.clearTimeout(requestTimeoutId);
         });
     }, 350);
 
     return () => {
       window.clearTimeout(timeoutId);
+      if (requestTimeoutId !== undefined) window.clearTimeout(requestTimeoutId);
       controller.abort();
     };
   }, [query]);
@@ -80,6 +99,7 @@ function usePlaceSuggestions(query: string) {
 interface PlaceFieldProps {
   id: string;
   label: string;
+  className: string;
   value: string;
   selected: SelectedPlace | null;
   onChange: (value: string) => void;
@@ -91,6 +111,7 @@ interface PlaceFieldProps {
 function PlaceField({
   id,
   label,
+  className,
   value,
   selected,
   onChange,
@@ -102,10 +123,10 @@ function PlaceField({
   const { suggestions, loading, error } = usePlaceSuggestions(value);
 
   return (
-    <div className="trip-place-field">
+    <div className={`trip-place-field ${className}`}>
       <label htmlFor={id}>{label}</label>
       <div className="trip-place-input">
-        <span className="trip-place-icon" aria-hidden="true">{label === 'From' ? '○' : '⌖'}</span>
+        <span className="trip-place-icon" aria-hidden="true">●</span>
         <input
           id={id}
           value={value}
@@ -185,6 +206,68 @@ function distanceBetweenPoints(first: RouteGeometryPoint, second: RouteGeometryP
   return 6_371_000 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
 }
 
+function pointAlongRoute(geometry: RouteGeometryPoint[], fraction: number): RouteGeometryPoint | null {
+  if (geometry.length === 0) return null;
+  if (geometry.length === 1) return geometry[0];
+
+  const segmentLengths = geometry.slice(1).map((point, index) => (
+    distanceBetweenPoints(geometry[index], point)
+  ));
+  const totalLength = segmentLengths.reduce((total, length) => total + length, 0);
+  if (totalLength === 0) return geometry[0];
+
+  let distance = totalLength * Math.max(0, Math.min(1, fraction));
+  for (let index = 0; index < segmentLengths.length; index += 1) {
+    const segmentLength = segmentLengths[index];
+    if (distance <= segmentLength || index === segmentLengths.length - 1) {
+      const ratio = segmentLength === 0 ? 0 : distance / segmentLength;
+      const start = geometry[index];
+      const end = geometry[index + 1];
+      return [
+        start[0] + (end[0] - start[0]) * ratio,
+        start[1] + (end[1] - start[1]) * ratio,
+      ];
+    }
+    distance -= segmentLength;
+  }
+  return geometry[geometry.length - 1];
+}
+
+function sampleRoute(geometry: RouteGeometryPoint[]) {
+  return Array.from({ length: 9 }, (_, index) => (
+    pointAlongRoute(geometry, index / 8)
+  )).filter((point): point is RouteGeometryPoint => point !== null);
+}
+
+function averageNearestRouteDistance(first: RouteGeometryPoint[], second: RouteGeometryPoint[]) {
+  const firstSamples = sampleRoute(first);
+  const secondSamples = sampleRoute(second);
+  if (firstSamples.length === 0 || secondSamples.length === 0) return Number.POSITIVE_INFINITY;
+
+  const averageNearestDistance = (source: RouteGeometryPoint[], target: RouteGeometryPoint[]) => (
+    source.reduce((total, point) => {
+      const nearest = target.reduce(
+        (minimum, candidate) => Math.min(minimum, distanceBetweenPoints(point, candidate)),
+        Number.POSITIVE_INFINITY,
+      );
+      return total + nearest;
+    }, 0) / source.length
+  );
+  return (
+    averageNearestDistance(firstSamples, secondSamples)
+    + averageNearestDistance(secondSamples, firstSamples)
+  ) / 2;
+}
+
+function routesNearlyCoincide(routes: RouteExposureRoute[]) {
+  const routesWithGeometry = routes.filter((route) => route.geometry.length > 1);
+  return routesWithGeometry.some((route, index) => (
+    routesWithGeometry.slice(index + 1).some((candidate) => (
+      averageNearestRouteDistance(route.geometry, candidate.geometry) <= 240
+    ))
+  ));
+}
+
 function describeJourneyError(error: GeolocationPositionError) {
   if (error.code === error.PERMISSION_DENIED) {
     return 'Location permission was denied. Allow location access in your browser settings, then try again.';
@@ -198,12 +281,13 @@ function describeJourneyError(error: GeolocationPositionError) {
   return 'Could not track your location. Check browser permission and device location settings.';
 }
 
-type RouteTone = 'lowest' | 'highest' | 'other';
+type RouteTone = 'lowest' | 'middle' | 'highest' | 'other';
 
 const ROUTE_TONE_COLORS: Record<RouteTone, string> = {
-  lowest: '#16a34a',
-  highest: '#dc2626',
-  other: '#0789d8',
+  lowest: 'var(--route-lowest)',
+  middle: 'var(--route-middle)',
+  highest: 'var(--route-highest)',
+  other: 'var(--route-unknown)',
 };
 
 function routeTone(route: RouteExposureRoute, routes: RouteExposureRoute[]): RouteTone {
@@ -212,14 +296,11 @@ function routeTone(route: RouteExposureRoute, routes: RouteExposureRoute[]): Rou
   const values = routes
     .map((candidate) => candidate.exposure.time_weighted_mean_aqi)
     .filter((value): value is number => value !== null && Number.isFinite(value));
-  if (values.length < 2) return 'other';
-  const lowest = Math.min(...values);
-  const highest = Math.max(...values);
-
-  if (lowest === highest) return 'other';
-  if (aqi === lowest) return 'lowest';
-  if (aqi === highest) return 'highest';
-  return 'other';
+  if (values.length === 1 || values.every((value) => value === values[0])) return 'middle';
+  const ranked = [...new Set(values)].sort((left, right) => left - right);
+  if (aqi === ranked[0]) return 'lowest';
+  if (aqi === ranked[ranked.length - 1]) return 'highest';
+  return 'middle';
 }
 
 const ROUTE_AQI_LIMIT = 120;
@@ -228,13 +309,14 @@ interface RouteForecastPoint {
   hourAhead: number;
   timestamp: string;
   aqi: number;
-  lower: number;
-  upper: number;
+  lower: number | null;
+  upper: number | null;
 }
 
 interface RouteForecastSeries {
   points: RouteForecastPoint[];
   meanAqi: number;
+  isEstimate: boolean;
 }
 
 function routeForecastCoordinates(route: RouteExposureRoute): RouteGeometryPoint[] {
@@ -249,13 +331,20 @@ async function loadRouteForecast(route: RouteExposureRoute, signal: AbortSignal)
   if (coordinates.length === 0) throw new Error('Route geometry is unavailable for forecasting.');
 
   const responses = await Promise.all(
-    coordinates.map(([latitude, longitude]) => getAqiForecast(latitude, longitude, signal)),
+    coordinates.map(([latitude, longitude]) => getAqiForecast(
+      latitude,
+      longitude,
+      signal,
+      undefined,
+      route.exposure.time_weighted_mean_aqi ?? route.exposure.peak_aqi,
+    )),
   );
   const pointsByHour = new Map<number, AqiForecastPoint[]>();
 
   for (const response of responses) {
     for (const point of response.forecast) {
-      if (![point.aqi, point.lower, point.upper].every(Number.isFinite)) continue;
+      if (point.hour_ahead < 1 || point.hour_ahead > 24) continue;
+      if (!Number.isFinite(point.aqi)) continue;
       const points = pointsByHour.get(point.hour_ahead) ?? [];
       points.push(point);
       pointsByHour.set(point.hour_ahead, points);
@@ -264,18 +353,25 @@ async function loadRouteForecast(route: RouteExposureRoute, signal: AbortSignal)
 
   const points = [...pointsByHour.entries()]
     .sort(([left], [right]) => left - right)
-    .map(([hourAhead, samples]): RouteForecastPoint => ({
-      hourAhead,
-      timestamp: samples[0].timestamp,
-      aqi: samples.reduce((total, point) => total + point.aqi, 0) / samples.length,
-      lower: Math.min(...samples.map((point) => point.lower)),
-      upper: Math.max(...samples.map((point) => point.upper)),
-    }));
+    .map(([hourAhead, samples]): RouteForecastPoint => {
+      const lower = samples.map((point) => point.lower)
+        .filter((value): value is number => value !== null && Number.isFinite(value));
+      const upper = samples.map((point) => point.upper)
+        .filter((value): value is number => value !== null && Number.isFinite(value));
+      return {
+        hourAhead,
+        timestamp: samples[0].timestamp,
+        aqi: samples.reduce((total, point) => total + point.aqi, 0) / samples.length,
+        lower: lower.length === samples.length ? Math.min(...lower) : null,
+        upper: upper.length === samples.length ? Math.max(...upper) : null,
+      };
+    });
 
   if (points.length === 0) throw new Error('No 24-hour AQI forecast is available for this route.');
   return {
     points,
     meanAqi: points.reduce((total, point) => total + point.aqi, 0) / points.length,
+    isEstimate: responses.some((response) => response.is_estimate || response.forecast.some((point) => point.is_estimate)),
   };
 }
 
@@ -288,70 +384,6 @@ function RouteForecastChart({
   comparisonSeries: RouteForecastSeries | null;
   comparisonUnavailable: boolean;
 }) {
-  const [width, setWidth] = useState(440);
-  const chartFrameRef = useRef<HTMLDivElement>(null);
-  const height = 132;
-  const left = 42;
-  const right = 12;
-  const top = 10;
-  const bottom = 38;
-
-  useEffect(() => {
-    const frame = chartFrameRef.current;
-    if (!frame) return;
-
-    const observer = new ResizeObserver(([entry]) => {
-      const nextWidth = Math.floor(entry.contentRect.width);
-      if (nextWidth > 0) setWidth(nextWidth);
-    });
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, []);
-
-  const plotRight = width - right;
-  const plotBottom = height - bottom;
-  const plotWidth = plotRight - left;
-  const pointSpacing = plotWidth / Math.max(1, series.points.length - 1);
-  const labelInterval = Math.max(1, Math.ceil(12 / pointSpacing));
-  const compactTimeLabels = pointSpacing < 24;
-  const values = series.points.flatMap((point) => [point.lower, point.upper]);
-  const minAqi = Math.max(0, Math.floor((Math.min(ROUTE_AQI_LIMIT, ...values) - 10) / 10) * 10);
-  const maxAqi = Math.ceil((Math.max(ROUTE_AQI_LIMIT, ...values) + 10) / 10) * 10;
-  const range = Math.max(10, maxAqi - minAqi);
-  const yTicks = [...new Set([
-    minAqi,
-    ...[1, 2, 3].map((step) => Math.round((minAqi + (range * step) / 4) / 10) * 10),
-    maxAqi,
-  ])].sort((leftValue, rightValue) => leftValue - rightValue);
-  const xFor = (point: RouteForecastPoint) => {
-    const firstHour = series.points[0].hourAhead;
-    const lastHour = series.points[series.points.length - 1].hourAhead;
-    return left + ((point.hourAhead - firstHour) / Math.max(1, lastHour - firstHour)) * plotWidth;
-  };
-  const yFor = (value: number) => top + ((maxAqi - value) / range) * (plotBottom - top);
-  const linePath = series.points
-    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${xFor(point)} ${yFor(point.aqi)}`)
-    .join(' ');
-  const areaPath = [
-    ...series.points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${xFor(point)} ${yFor(point.upper)}`),
-    ...[...series.points].reverse().map((point) => `L ${xFor(point)} ${yFor(point.lower)}`),
-    'Z',
-  ].join(' ');
-  const labelIndexes = series.points
-    .map((_, index) => index)
-    .filter((index) => index === 0 || index === series.points.length - 1 || index % labelInterval === 0);
-  const formatTimeLabel = (timestamp: string) => {
-    const date = new Date(timestamp);
-    if (!compactTimeLabels) {
-      return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(date);
-    }
-    const parts = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).formatToParts(date);
-    const hour = parts.find((part) => part.type === 'hour')?.value;
-    const dayPeriod = parts.find((part) => part.type === 'dayPeriod')?.value;
-    return hour && dayPeriod
-      ? `${hour}${dayPeriod[0].toLowerCase()}`
-      : new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(date);
-  };
   const hoursAboveLimit = series.points.filter((point) => point.aqi > ROUTE_AQI_LIMIT).length;
   const differencePct = comparisonSeries && series.meanAqi > 0
     ? Math.round(((series.meanAqi - comparisonSeries.meanAqi) / series.meanAqi) * 100)
@@ -359,73 +391,14 @@ function RouteForecastChart({
 
   return (
     <>
-      <div className="trip-forecast-chart-frame" ref={chartFrameRef}>
-        <svg
-          className="trip-forecast-graph"
-          viewBox={`0 0 ${width} ${height}`}
-          role="img"
-          aria-label={`Next 24 hours of estimated route AQI; vertical axis shows AQI and horizontal axis shows time; average ${Math.round(series.meanAqi)}, limit ${ROUTE_AQI_LIMIT}`}
-        >
-          <title>Next 24 hours AQI forecast for the selected route</title>
-          <path d={areaPath} className="trip-forecast-range" />
-          {yTicks.map((tick) => (
-            <g key={tick}>
-              <line x1={left} x2={plotRight} y1={yFor(tick)} y2={yFor(tick)} className="trip-forecast-gridline" />
-              <text x={left - 7} y={yFor(tick) + 3} textAnchor="end" className="trip-forecast-axis-tick">{tick}</text>
-            </g>
-          ))}
-          <line x1={left} x2={left} y1={top} y2={plotBottom} className="trip-forecast-axis-line" />
-          <line x1={left} x2={plotRight} y1={plotBottom} y2={plotBottom} className="trip-forecast-axis-line" />
-          <line
-            x1={left}
-            x2={plotRight}
-            y1={yFor(ROUTE_AQI_LIMIT)}
-            y2={yFor(ROUTE_AQI_LIMIT)}
-            className="trip-forecast-limit"
-          />
-          <path d={linePath} className="trip-forecast-line" />
-          {series.points.map((point, index) => (
-            index === 0 || index === series.points.length - 1 ? (
-              <circle key={point.hourAhead} cx={xFor(point)} cy={yFor(point.aqi)} r="3" className="trip-forecast-point" />
-            ) : null
-          ))}
-          <text x={width - 2} y={yFor(ROUTE_AQI_LIMIT) - 4} textAnchor="end" className="trip-forecast-limit-label">
-            Limit {ROUTE_AQI_LIMIT}
-          </text>
-          {labelIndexes.map((index) => (
-            <g key={series.points[index].hourAhead}>
-              <line
-                x1={xFor(series.points[index])}
-                x2={xFor(series.points[index])}
-                y1={plotBottom}
-                y2={plotBottom + 3}
-                className="trip-forecast-axis-tick-line"
-              />
-              <text
-                x={xFor(series.points[index])}
-                y={plotBottom + 13}
-                textAnchor={index === 0 ? 'start' : index === series.points.length - 1 ? 'end' : 'middle'}
-                className="trip-forecast-time-label"
-              >
-                {formatTimeLabel(series.points[index].timestamp)}
-              </text>
-            </g>
-          ))}
-          <text
-            x={12}
-            y={(top + plotBottom) / 2}
-            textAnchor="middle"
-            className="trip-forecast-axis-label"
-            transform={`rotate(-90 12 ${(top + plotBottom) / 2})`}
-          >
-            AQI
-          </text>
-          <text x={(left + plotRight) / 2} y={height - 2} textAnchor="middle" className="trip-forecast-axis-label">
-            Time
-          </text>
-        </svg>
-      </div>
+      <AqiForecastChart
+        points={series.points}
+        threshold={ROUTE_AQI_LIMIT}
+        title="Next 24 hours AQI forecast for the selected route"
+        ariaLabel={`Next 24 hours of estimated route AQI; vertical axis shows AQI and horizontal axis shows time; average ${Math.round(series.meanAqi)}, limit ${ROUTE_AQI_LIMIT}`}
+      />
       <p className="trip-forecast-insight">
+        {series.isEstimate && 'Some hours are estimates. '}
         {hoursAboveLimit > series.points.length / 2
           ? `Route AQI is forecast above ${ROUTE_AQI_LIMIT} for most of the next 24 hours.`
           : `Route AQI is forecast above ${ROUTE_AQI_LIMIT} for ${hoursAboveLimit} of ${series.points.length} forecast hours.`}
@@ -434,7 +407,11 @@ function RouteForecastChart({
         {differencePct === 0 && ' The two routes have a similar 24-hour average AQI.'}
       </p>
       {comparisonUnavailable && <p className="trip-forecast-note" role="status">Alternative route forecast is unavailable for comparison.</p>}
-      <p className="trip-forecast-note">Each hour averages available forecasts at the route start, midpoint, and end; the shaded range spans their forecast bounds.</p>
+      {series.points.length < 24 && (
+        <p className="trip-forecast-note" role="status">
+          {series.points.length} of 24 hourly forecasts are available for this route; missing hours are not estimated.
+        </p>
+      )}
     </>
   );
 }
@@ -449,6 +426,7 @@ function mapRoutes(
   const orderedRoutes = [...routes].sort(
     (left, right) => Number(left.id === selectedId) - Number(right.id === selectedId),
   );
+  const nearlyCoincident = routesNearlyCoincide(routes);
   return (
     <div className="trip-route-map-frame">
       <MapContainer
@@ -464,45 +442,83 @@ function mapRoutes(
         />
         <FitRouteBounds points={routePoints} />
         <FollowJourneyLocation location={currentLocation} />
-        {orderedRoutes.map((route) => {
+        {orderedRoutes.map((route, index) => {
           const tone = routeTone(route, routes);
           const selected = route.id === selectedId;
+          const labelFraction = 0.32 + ((index + 1) / (orderedRoutes.length + 1)) * 0.36;
+          const labelPosition = pointAlongRoute(route.geometry, labelFraction);
           return (
-            <Polyline
-              key={route.id}
-              positions={route.geometry}
-              pathOptions={{
-                color: ROUTE_TONE_COLORS[tone],
-                opacity: selected ? 1 : 0.9,
-                weight: selected ? 6 : 4,
-              }}
-            />
+            <Fragment key={route.id}>
+              <Polyline
+                positions={route.geometry}
+                pathOptions={{
+                  color: ROUTE_TONE_COLORS[tone],
+                  opacity: selected ? 1 : 0.8,
+                  weight: selected ? 7 : 4.5,
+                  className: `${selected ? 'trip-route-line-selected' : 'trip-route-line'} trip-route-${tone}`,
+                }}
+              />
+              {labelPosition && (
+                <CircleMarker
+                  center={labelPosition}
+                  radius={4}
+                  pathOptions={{
+                    color: ROUTE_TONE_COLORS[tone],
+                    fillColor: ROUTE_TONE_COLORS[tone],
+                    fillOpacity: 1,
+                    weight: 1,
+                    className: 'trip-route-label-anchor',
+                  }}
+                >
+                  {(!nearlyCoincident || selected) && (
+                    <Tooltip
+                      permanent
+                      direction="top"
+                      offset={[0, -8]}
+                      className={`route-aqi-tooltip route-aqi-tooltip-${tone}`}
+                    >
+                      {route.exposure.time_weighted_mean_aqi === null
+                        ? 'AQI unavailable'
+                        : `AQI ${Math.round(route.exposure.time_weighted_mean_aqi)}`}
+                    </Tooltip>
+                  )}
+                </CircleMarker>
+              )}
+            </Fragment>
           );
         })}
         {routePoints.length > 0 && (
           <>
-            <CircleMarker center={routePoints[0]} radius={5} pathOptions={{ color: '#075852', fillColor: '#fff', fillOpacity: 1 }} />
-            <CircleMarker center={routePoints[routePoints.length - 1]} radius={5} pathOptions={{ color: '#075852', fillColor: '#fff', fillOpacity: 1 }} />
+            <CircleMarker
+              center={routePoints[0]}
+              radius={5}
+              pathOptions={{ color: 'var(--route-lowest)', fillColor: 'var(--route-lowest)', fillOpacity: 1, weight: 2 }}
+            />
+            <CircleMarker
+              center={routePoints[routePoints.length - 1]}
+              radius={5}
+              pathOptions={{ color: 'var(--ink)', fillColor: 'var(--glass-fill-strong)', fillOpacity: 1, weight: 2 }}
+            />
           </>
         )}
         {journeyPath.length > 1 && (
           <Polyline
             positions={journeyPath}
-            pathOptions={{ color: '#4f46e5', opacity: 0.95, weight: 5, dashArray: '8 6' }}
+            pathOptions={{ color: 'var(--accent)', opacity: 0.95, weight: 5, dashArray: '8 6' }}
           />
         )}
         {currentLocation && (
           <CircleMarker
             center={currentLocation}
             radius={8}
-            pathOptions={{ color: '#3730a3', fillColor: '#fff', fillOpacity: 1, weight: 3 }}
+            pathOptions={{ color: 'var(--accent)', fillColor: 'var(--ink)', fillOpacity: 1, weight: 3 }}
           />
         )}
       </MapContainer>
       <div className="trip-route-legend" aria-label="Route AQI color legend">
-        <span data-route-tone="lowest"><i aria-hidden="true" />Lowest AQI</span>
+        <span data-route-tone="lowest"><i aria-hidden="true" />Cleanest</span>
+        <span data-route-tone="middle"><i aria-hidden="true" />Moderate</span>
         <span data-route-tone="highest"><i aria-hidden="true" />Highest AQI</span>
-        <span data-route-tone="other"><i aria-hidden="true" />Other routes / no AQI data</span>
         {journeyPath.length > 0 && <span className="trip-live-track-legend"><i aria-hidden="true" />Your live track</span>}
       </div>
     </div>
@@ -584,6 +600,13 @@ function RouteResult({ result, selectedId, onSelect }: {
   const forecastLoading = Boolean(selected && !currentForecast && !currentForecastError);
   const journeyTracking = journeyStatus === 'tracking';
 
+  function formatTraffic(route: RouteExposureRoute) {
+    if (!route.traffic_aware) return 'Typical traffic estimate';
+    if (route.traffic_delay_s === null || route.traffic_delay_s === undefined) return 'TomTom traffic-aware';
+    if (route.traffic_delay_s < 30) return 'TomTom traffic: near free flow';
+    return `TomTom traffic: +${formatDuration(route.traffic_delay_s)} delay`;
+  }
+
   useEffect(() => {
     if (!selected) return;
     const controller = new AbortController();
@@ -596,10 +619,24 @@ function RouteResult({ result, selectedId, onSelect }: {
         .catch(() => ({ series: null, error: true }))
       : Promise.resolve({ series: null, error: false });
 
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 20_000);
+
     loadRouteForecast(selected, controller.signal)
       .then(async (series) => {
         const comparisonResult = await comparisonPromise;
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted && !timedOut) return;
+        if (timedOut) {
+          setForecastError({
+            routeId,
+            comparisonRouteId: comparisonId,
+            message: 'Route forecast took too long to load. Your route options are still available.',
+          });
+          return;
+        }
         setForecast({
           routeId,
           series,
@@ -612,16 +649,22 @@ function RouteResult({ result, selectedId, onSelect }: {
         ));
       })
       .catch((cause: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = cause instanceof ApiError
-          ? `24-hour route forecast is unavailable: ${cause.message}`
-          : cause instanceof Error
-            ? cause.message
-            : '24-hour route forecast is unavailable.';
+        if (controller.signal.aborted && !timedOut) return;
+        const message = timedOut
+          ? 'Route forecast took too long to load. Your route options are still available.'
+          : cause instanceof ApiError
+            ? 'The route forecast is temporarily unavailable. Your route options are still available.'
+            : cause instanceof Error
+              ? cause.message
+              : '24-hour route forecast is unavailable.';
         setForecastError({ routeId, comparisonRouteId: comparisonId, message });
-      });
+      })
+      .finally(() => window.clearTimeout(timeoutId));
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [comparison, selected]);
 
   useEffect(() => () => {
@@ -754,11 +797,12 @@ function RouteResult({ result, selectedId, onSelect }: {
               <span className="trip-route-radio" aria-hidden="true">{selected?.id === route.id ? '●' : '○'}</span>
               <span className="trip-route-copy">
                 <span className="trip-route-title">
-                  {recommended ? 'Recommended route' : `Alternative ${index + 1}`}
-                  {route.duration_s === fastest && <span className="trip-route-tag">Fastest</span>}
+                  {`Route ${index + 1}`}
+                  {recommended && <span className="trip-route-tag trip-route-tag-recommended">Recommended</span>}
+                  {route.duration_s === fastest && <span className="trip-route-tag trip-route-tag-fastest">Fastest</span>}
                 </span>
                 <span className="trip-route-meta">
-                  {formatDistance(route.distance_m)} · {route.traffic_aware ? 'Traffic-aware estimate' : 'Typical traffic estimate'}
+                  {formatDistance(route.distance_m)} · {formatTraffic(route)}
                 </span>
                 <span className="trip-route-meta">
                   {route.exposure.coverage_pct.toFixed(0)}% AQI coverage · {route.routing_provider.toUpperCase()}
@@ -777,11 +821,14 @@ function RouteResult({ result, selectedId, onSelect }: {
         <>
           <div className="trip-route-detail" data-route-tone={routeTone(selected, result.routes)} aria-live="polite">
             <div className="trip-exposure-stats">
-              <div><span>Average AQI</span><strong>{formatAqi(selected.exposure.time_weighted_mean_aqi)}</strong></div>
-              <div><span>Peak AQI</span><strong>{formatAqi(selected.exposure.peak_aqi)}</strong></div>
-              <div><span>Above AQI 100</span><strong>{Math.round(selected.exposure.minutes_above_100 ?? 0)} min</strong></div>
+              <div className="trip-summary-tile"><span>Average AQI</span><strong>{formatAqi(selected.exposure.time_weighted_mean_aqi)}</strong></div>
+              <div className="trip-summary-tile"><span>Peak AQI</span><strong>{formatAqi(selected.exposure.peak_aqi)}</strong></div>
+              <div className="trip-summary-tile"><span>Duration</span><strong>{formatDuration(selected.duration_s)}</strong></div>
             </div>
-            <p>{result.recommendation.reason}</p>
+            <p className="trip-info-note">
+              <span className="trip-info-icon" aria-hidden="true">i</span>
+              <span>{result.recommendation.reason}</span>
+            </p>
             {!selected.traffic_aware && (
               <p className="trip-data-warning">
                 This route uses a typical-speed estimate, not live traffic. Routing provider: {selected.routing_provider.toUpperCase()}.
@@ -792,7 +839,7 @@ function RouteResult({ result, selectedId, onSelect }: {
           </div>
           <div className="trip-forecast-card" aria-busy={forecastLoading}>
             <div className="trip-forecast-heading">
-              <div><h3>Next 24 hours</h3><span>Shaded area: forecast range</span></div>
+              <div><h3>Next 24 hours</h3><span>Hourly AQI for this route (start, midpoint &amp; end)</span></div>
               <span className="trip-forecast-route-label">
                 {selected.duration_s === fastest ? 'Fastest route · AQI' : selected.recommendation.recommended ? 'Recommended route · AQI' : 'Selected route · AQI'}
               </span>
@@ -800,11 +847,13 @@ function RouteResult({ result, selectedId, onSelect }: {
             {forecastLoading && <p className="trip-forecast-status" role="status">Loading route forecast…</p>}
             {!forecastLoading && currentForecastError && <p className="trip-forecast-status" role="status">{currentForecastError}</p>}
             {!forecastLoading && currentForecast && (
-              <RouteForecastChart
-                series={currentForecast.series}
-                comparisonSeries={currentForecast.comparisonSeries}
-                comparisonUnavailable={currentForecast.comparisonUnavailable}
-              />
+              <>
+                <RouteForecastChart
+                  series={currentForecast.series}
+                  comparisonSeries={currentForecast.comparisonSeries}
+                  comparisonUnavailable={currentForecast.comparisonUnavailable}
+                />
+              </>
             )}
           </div>
         </>
@@ -816,7 +865,13 @@ function RouteResult({ result, selectedId, onSelect }: {
 function ExposureView({ result }: { result: RouteExposureResponse | null }) {
   if (!result) {
     return (
-      <section className="trip-empty-exposure">
+      <section
+        className="trip-empty-exposure trip-tab-panel"
+        id="trip-panel-exposure"
+        role="tabpanel"
+        aria-labelledby="trip-tab-exposure"
+        tabIndex={0}
+      >
         <p className="eyebrow">MY EXPOSURE</p>
         <h2>Start with a route comparison</h2>
         <p>Your route AQI estimates and coverage will appear here after you plan a trip. Past trips are not saved.</p>
@@ -826,7 +881,7 @@ function ExposureView({ result }: { result: RouteExposureResponse | null }) {
 
   const maxAqi = Math.max(1, ...result.routes.map((route) => route.exposure.time_weighted_mean_aqi ?? 0));
   return (
-    <section className="trip-exposure-view" aria-labelledby="my-exposure-title">
+    <section className="trip-exposure-view trip-tab-panel" id="trip-panel-exposure" role="tabpanel" aria-labelledby="trip-tab-exposure" tabIndex={0}>
       <div className="trip-section-heading">
         <div><p className="eyebrow">MY EXPOSURE</p><h2 id="my-exposure-title">Trip comparison</h2></div>
         <span className="trip-departure-label">Latest plan</span>
@@ -866,15 +921,44 @@ export default function TripsPage({ active = true }: { active?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
+  const currentLocationTarget = useRef<'origin' | 'destination'>('origin');
+  const clearRouteResult = useCallback(() => {
+    request.current?.abort();
+    request.current = null;
+    setLoading(false);
+    setRouteError(null);
+    setResult(null);
+    setSelectedRouteId('');
+  }, []);
+
   const onCurrentLocation = useCallback((location: UserLocation) => {
     const label = location.label ?? 'Current location';
     const place = { label, latitude: location.latitude, longitude: location.longitude };
-    setOrigin(place);
-    setOriginText(label);
-  }, []);
+    clearRouteResult();
+    if (currentLocationTarget.current === 'destination') {
+      setDestination(place);
+      setDestinationText(label);
+    } else {
+      setOrigin(place);
+      setOriginText(label);
+    }
+  }, [clearRouteResult]);
   const { loading: locating, error: locationError, requestLocation } = useGeolocation(onCurrentLocation);
 
   useEffect(() => () => request.current?.abort(), []);
+
+  function requestCurrentLocation(target: 'origin' | 'destination') {
+    currentLocationTarget.current = target;
+    requestLocation();
+  }
+
+  function swapLocations() {
+    clearRouteResult();
+    setOrigin(destination);
+    setDestination(origin);
+    setOriginText(destinationText);
+    setDestinationText(originText);
+  }
 
   const selectedResult = useMemo(
     () => result?.routes.find((route) => route.id === selectedRouteId) ?? result?.routes[0] ?? null,
@@ -924,87 +1008,111 @@ export default function TripsPage({ active = true }: { active?: boolean }) {
 
   return (
     <section className="trips-page" aria-labelledby="trips-title">
-      <header className="trips-page-heading">
-        <p className="eyebrow">TRIPS</p>
-        <h1 id="trips-title">Plan a trip</h1>
-        <p>Compare the time and estimated air quality along your route.</p>
-      </header>
+      <div className={`trip-workspace${activeTab === 'exposure' ? ' is-exposure' : ''}${activeTab === 'plan' && result && active ? ' has-route-results' : ''}`}>
+        <div className="trip-sidebar">
+          <header className="trips-page-heading">
+            <p className="eyebrow">TRIPS</p>
+            <h1 id="trips-title">Plan a trip</h1>
+            <p>Compare the time and estimated air quality along your route.</p>
+          </header>
 
-      <div className="trip-tabs" role="tablist" aria-label="Trip views">
-        <button type="button" role="tab" aria-selected={activeTab === 'plan'} onClick={() => setActiveTab('plan')}>Plan a trip</button>
-        <button type="button" role="tab" aria-selected={activeTab === 'exposure'} onClick={() => setActiveTab('exposure')}>My exposure</button>
-      </div>
+          <div className="trip-tabs" role="tablist" aria-label="Trip views">
+            <button id="trip-tab-plan" type="button" role="tab" aria-controls="trip-panel-plan" aria-selected={activeTab === 'plan'} onClick={() => setActiveTab('plan')}>Plan a trip</button>
+            <button id="trip-tab-exposure" type="button" role="tab" aria-controls="trip-panel-exposure" aria-selected={activeTab === 'exposure'} onClick={() => setActiveTab('exposure')}>My exposure</button>
+          </div>
 
-      {activeTab === 'plan' ? (
-        <>
-          <form className="trip-planner" onSubmit={submitTrip}>
-            <PlaceField
-              id="trip-origin"
-              label="From"
-              value={originText}
-              selected={origin}
-              onChange={(value) => {
-                setOriginText(value);
-                setOrigin(null);
-              }}
-              onSelect={(place) => {
-                setOrigin(place);
-                setOriginText(place.label);
-              }}
-              onUseCurrentLocation={requestLocation}
-              locating={locating}
-            />
-            <PlaceField
-              id="trip-destination"
-              label="To"
-              value={destinationText}
-              selected={destination}
-              onChange={(value) => {
-                setDestinationText(value);
-                setDestination(null);
-              }}
-              onSelect={(place) => {
-                setDestination(place);
-                setDestinationText(place.label);
-              }}
-            />
-            {locationError && <p className="trip-form-error" role="alert">{locationError}</p>}
+          {activeTab === 'plan' ? (
+            <div className="trip-tab-panel" id="trip-panel-plan" role="tabpanel" aria-labelledby="trip-tab-plan" tabIndex={0}>
+              <form className="trip-planner" onSubmit={submitTrip}>
+                <div className="trip-route-fields">
+                  <PlaceField
+                    id="trip-origin"
+                    label="From"
+                    className="trip-place-field-origin"
+                    value={originText}
+                    selected={origin}
+                    onChange={(value) => {
+                      clearRouteResult();
+                      setOriginText(value);
+                      setOrigin(null);
+                    }}
+                    onSelect={(place) => {
+                      clearRouteResult();
+                      setOrigin(place);
+                      setOriginText(place.label);
+                    }}
+                    onUseCurrentLocation={() => requestCurrentLocation('origin')}
+                    locating={locating}
+                  />
+                  <button
+                    type="button"
+                    className="trip-swap-button"
+                    aria-label="Swap origin and destination"
+                    title="Swap origin and destination"
+                    onClick={swapLocations}
+                    disabled={loading}
+                  >
+                    <span aria-hidden="true">⇄</span>
+                    <span>Swap</span>
+                  </button>
+                  <PlaceField
+                    id="trip-destination"
+                    label="To"
+                    className="trip-place-field-destination"
+                    value={destinationText}
+                    selected={destination}
+                    onChange={(value) => {
+                      clearRouteResult();
+                      setDestinationText(value);
+                      setDestination(null);
+                    }}
+                    onSelect={(place) => {
+                      clearRouteResult();
+                      setDestination(place);
+                      setDestinationText(place.label);
+                    }}
+                    onUseCurrentLocation={() => requestCurrentLocation('destination')}
+                    locating={locating}
+                  />
+                </div>
+                {locationError && <p className="trip-form-error" role="alert">{locationError}</p>}
 
-            <label className="trip-departure">
-              <span aria-hidden="true">◷</span>
-              <span>Leave at</span>
-              <input type="datetime-local" value={departure} onChange={(event) => setDeparture(event.target.value)} />
-            </label>
+                <label className="trip-departure">
+                  <span aria-hidden="true">◷</span>
+                  <span>Leave at</span>
+                  <input type="datetime-local" value={departure} onChange={(event) => setDeparture(event.target.value)} />
+                </label>
 
-            <div className="trip-form-options">
-              <label>
-                <span>Travel mode</span>
-                <select value={travelMode} onChange={(event) => setTravelMode(event.target.value as RouteExposureResponse['travel_mode'])}>
-                  <option value="car">Driving</option>
-                  <option value="walking">Walking</option>
-                  <option value="bicycle">Cycling</option>
-                </select>
-              </label>
+                <div className="trip-form-options">
+                  <label>
+                    <span>Travel mode</span>
+                    <select value={travelMode} onChange={(event) => setTravelMode(event.target.value as RouteExposureResponse['travel_mode'])}>
+                      <option value="car">Driving</option>
+                      <option value="walking">Walking</option>
+                      <option value="bicycle">Cycling</option>
+                    </select>
+                  </label>
+                </div>
+
+                {routeError && <p className="trip-form-error" role="alert">{routeError}</p>}
+                <button className="primary-action trip-submit" type="submit" disabled={loading || !origin || !destination}>
+                  {loading ? 'Checking route air…' : 'Check air on my route'}
+                </button>
+                <p className="trip-privacy-note">Place search is provided by OpenStreetMap-based Photon. Route estimates use available air-quality data and may have gaps.</p>
+              </form>
             </div>
-
-            {routeError && <p className="trip-form-error" role="alert">{routeError}</p>}
-            <button className="primary-action trip-submit" type="submit" disabled={loading || !origin || !destination}>
-              {loading ? 'Checking route air…' : 'Check air on my route'}
-            </button>
-            <p className="trip-privacy-note">Place search is provided by OpenStreetMap-based Photon. Route estimates use available air-quality data and may have gaps.</p>
-          </form>
-
-          {result && active && (
-            <RouteResult
-              result={result}
-              selectedId={selectedResult?.id ?? ''}
-              onSelect={setSelectedRouteId}
-            />
+          ) : (
+            <ExposureView result={result} />
           )}
-        </>
-      ) : (
-        <ExposureView result={result} />
-      )}
+        </div>
+        {activeTab === 'plan' && result && active && (
+          <RouteResult
+            result={result}
+            selectedId={selectedResult?.id ?? ''}
+            onSelect={setSelectedRouteId}
+          />
+        )}
+      </div>
     </section>
   );
 }

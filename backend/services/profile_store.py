@@ -1,9 +1,10 @@
 import sqlite3
+import uuid
 from contextlib import closing
 from datetime import datetime, timezone
-from pathlib import Path
+from services.storage_paths import USER_DB_PATH
 
-DB_PATH = Path(__file__).resolve().parents[1] / "users.db"
+DB_PATH = USER_DB_PATH
 
 BASE_THRESHOLD = 100
 SENSITIVITY_THRESHOLDS = {
@@ -14,6 +15,7 @@ SENSITIVITY_THRESHOLDS = {
 
 
 def _connect():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DB_PATH, timeout=10)
     connection.row_factory = sqlite3.Row
     return connection
@@ -26,6 +28,7 @@ def init_db():
                 """
                 CREATE TABLE IF NOT EXISTS users (
                     username TEXT PRIMARY KEY,
+                    user_uid TEXT,
                     email TEXT NOT NULL,
                     password_hash TEXT,
                     is_asthmatic INTEGER NOT NULL DEFAULT 0,
@@ -42,20 +45,29 @@ def init_db():
             }
             if "password_hash" not in columns:
                 connection.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+            if "user_uid" not in columns:
+                connection.execute("ALTER TABLE users ADD COLUMN user_uid TEXT")
+            for row in connection.execute(
+                "SELECT username FROM users WHERE user_uid IS NULL OR user_uid = ''"
+            ).fetchall():
+                connection.execute(
+                    "UPDATE users SET user_uid = ? WHERE username = ?",
+                    (uuid.uuid4().hex, row["username"]),
+                )
+            connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_uid ON users(user_uid)")
 
 
 def compute_threshold(health_profile: dict) -> int:
-    custom_threshold = health_profile.get("custom_threshold")
-    if custom_threshold is not None:
-        return int(custom_threshold)
-
-    thresholds = [BASE_THRESHOLD]
-    thresholds.extend(
+    sensitivity_thresholds = [
         threshold
         for profile_key, threshold in SENSITIVITY_THRESHOLDS.items()
         if health_profile.get(profile_key)
-    )
-    return min(thresholds)
+    ]
+    if sensitivity_thresholds:
+        return min(sensitivity_thresholds)
+
+    custom_threshold = health_profile.get("custom_threshold")
+    return int(custom_threshold) if custom_threshold is not None else BASE_THRESHOLD
 
 
 def _health_profile_from_row(row: sqlite3.Row) -> dict:
@@ -74,12 +86,12 @@ def create_user(username: str, email: str, password_hash: str) -> bool:
             cursor = connection.execute(
                 """
                 INSERT INTO users (
-                    username, email, password_hash, is_asthmatic, is_elderly,
+                    username, user_uid, email, password_hash, is_asthmatic, is_elderly,
                     has_children, custom_threshold, created_at, updated_at
-                ) VALUES (?, ?, ?, 0, 0, 0, NULL, ?, ?)
+                ) VALUES (?, ?, ?, ?, 0, 0, 0, NULL, ?, ?)
                 ON CONFLICT(username) DO NOTHING
                 """,
-                (username, email, password_hash, now, now),
+                (username, uuid.uuid4().hex, email, password_hash, now, now),
             )
             return cursor.rowcount == 1
 
@@ -116,6 +128,39 @@ def update_health_profile(username: str, health_profile: dict) -> bool:
                 ),
             )
             return cursor.rowcount == 1
+
+
+def update_account(old_username: str, username: str, email: str) -> bool:
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        with closing(_connect()) as connection:
+            with connection:
+                cursor = connection.execute(
+                    """
+                    UPDATE users
+                    SET username = ?, email = ?, updated_at = ?
+                    WHERE username = ?
+                    """,
+                    (username, email, now, old_username),
+                )
+                if cursor.rowcount != 1:
+                    return False
+
+                if old_username != username:
+                    history_table = connection.execute(
+                        """
+                        SELECT 1 FROM sqlite_master
+                        WHERE type = 'table' AND name = 'exposure_history'
+                        """
+                    ).fetchone()
+                    if history_table is not None:
+                        connection.execute(
+                            "UPDATE exposure_history SET username = ? WHERE username = ?",
+                            (username, old_username),
+                        )
+            return True
+    except sqlite3.IntegrityError:
+        return False
 
 
 def get_user(username: str) -> dict | None:

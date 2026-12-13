@@ -1,0 +1,40 @@
+<svg width="162" height="162" viewBox="0 0 162 162" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g filter="url(#filter0_f_60_7453)">
+<circle cx="81" cy="81" r="61" fill="#FB923C"/>
+</g>
+<circle cx="81" cy="78" r="64" fill="url(#paint0_radial_60_7453)"/>
+<circle cx="81" cy="78" r="63.5" stroke="white" stroke-opacity="0.46"/>
+<g filter="url(#filter1_f_60_7453)">
+<ellipse cx="60" cy="53" rx="29" ry="27" fill="url(#paint1_radial_60_7453)"/>
+</g>
+<path d="M34 74C49 63 65 63 83 72C101 81 111 87 127 81" stroke-width="3.1" stroke-linecap="round" stroke="white" stroke-opacity="0.86"/>
+<path d="M35 86C52 73 68 73 85 82C102 91 111 95 126 92" stroke-width="2.7" stroke-linecap="round" stroke="white" stroke-opacity="0.69"/>
+<path d="M40 97.9999C58 85.9999 71 85.9999 86 93.9999C101 102 108 104 121 102" stroke-width="2.2" stroke-linecap="round" stroke="white" stroke-opacity="0.48"/>
+<circle cx="51.3" cy="64.3" r="1.3" fill="white" fill-opacity="0.74"/>
+<circle cx="72" cy="69" r="1" fill="white" fill-opacity="0.685"/>
+<circle cx="101.4" cy="83.4" r="1.4" fill="white" fill-opacity="0.63"/>
+<circle cx="114.15" cy="97.15" r="1.15" fill="white" fill-opacity="0.575"/>
+<circle cx="92.9" cy="99.9" r="0.9" fill="white" fill-opacity="0.52"/>
+<defs>
+<filter id="filter0_f_60_7453" x="0" y="0" width="162" height="162" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="10" result="effect1_foregroundBlur_60_7453"/>
+</filter>
+<filter id="filter1_f_60_7453" x="25" y="20" width="70" height="66" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="3" result="effect1_foregroundBlur_60_7453"/>
+</filter>
+<radialGradient id="paint0_radial_60_7453" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(71.0444 65.2) scale(71.1111)">
+<stop stop-color="#FFB478"/>
+<stop offset="0.57" stop-color="#AF6032"/>
+<stop offset="1" stop-color="#291B1A"/>
+</radialGradient>
+<radialGradient id="paint1_radial_60_7453" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(58.619 50.1714) scale(27.619 25.7143)">
+<stop stop-color="white" stop-opacity="0.32"/>
+<stop offset="0.48" stop-color="white" stop-opacity="0.11"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

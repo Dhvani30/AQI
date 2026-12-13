@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 
-import { useGeolocation } from './hooks/useGeolocation';
+import { clearLastKnownLocation, useGeolocation } from './hooks/useGeolocation';
 import {
   ApiError,
   evaluateAqi,
   getAqiForecast,
   getCombinedEnvironment,
+  getTraffic,
   recordExposure,
   saveLocationHistory,
 } from './services/api';
 import type { AqiForecastResponse, CombinedEnvironmentResponse, StationInfo, TrafficInfo } from './services/api';
-import { authFetch, clearSession, getSession } from './services/auth';
+import { authFetch, clearSession, getSession, setSession } from './services/auth';
 import type { Advisory, Session } from './services/auth';
 import AlertsPage from './components/AlertsPage';
 import type { AlertSnapshot } from './components/AlertsPage';
@@ -19,13 +21,21 @@ import DashboardLayout from './components/dashboard/DashboardLayout';
 import LocationBanner from './components/dashboard/LocationBanner';
 import PollutantGrid from './components/dashboard/PollutantGrid';
 import PollutionMap from './components/dashboard/PollutionMap';
+import AqiForecastChart from './components/AqiForecastChart';
 import AuthPage from './components/AuthPage';
 import ErrorBoundary from './components/ErrorBoundary';
 import ProfilePage from './components/ProfilePage';
+import ExposureHistory from './components/ExposureHistory';
 import TripsPage from './components/TripsPage';
 import './App.css';
+import './DesignSystem.css';
 
 type Page = 'map' | 'trips' | 'alerts' | 'profile';
+
+function initialPage(): Page {
+  const page = new URLSearchParams(window.location.search).get('page');
+  return page === 'trips' || page === 'alerts' || page === 'profile' ? page : 'map';
+}
 
 function parseAqi(value: number | string | null | undefined): number | null {
   if (value === null || value === undefined || value === '-') return null;
@@ -37,9 +47,19 @@ function shortAqiCategory(value: number): { label: string; tone: string } {
   if (value <= 50) return { label: 'Good', tone: 'good' };
   if (value <= 100) return { label: 'Moderate', tone: 'moderate' };
   if (value <= 150) return { label: 'Sensitive', tone: 'sensitive' };
-  if (value <= 200) return { label: 'Poor', tone: 'unhealthy' };
-  if (value <= 300) return { label: 'Very poor', tone: 'very-unhealthy' };
+  if (value <= 200) return { label: 'Unhealthy', tone: 'unhealthy' };
+  if (value <= 300) return { label: 'Very Unhealthy', tone: 'very-unhealthy' };
   return { label: 'Hazardous', tone: 'hazardous' };
+}
+
+function aqiStateFor(value: number | null): string {
+  if (value === null) return 'good';
+  if (value <= 50) return 'good';
+  if (value <= 100) return 'moderate';
+  if (value <= 150) return 'sensitive';
+  if (value <= 200) return 'unhealthy';
+  if (value <= 300) return 'very-unhealthy';
+  return 'hazardous';
 }
 
 function trafficSummary(traffic: TrafficInfo | null | undefined, available: boolean) {
@@ -55,15 +75,17 @@ function trafficSummary(traffic: TrafficInfo | null | undefined, available: bool
 interface DashboardProps {
   username: string;
   profileRevision: number;
+  personalThreshold: number | null;
   onUnauthorized: () => void;
   onPlanTrip: () => void;
   onAlertSnapshotChange: (snapshot: AlertSnapshot) => void;
 }
 
-function Dashboard({ username, profileRevision, onUnauthorized, onPlanTrip, onAlertSnapshotChange }: DashboardProps) {
-  const { location, loading: locationLoading, error: locationError, requestLocation } = useGeolocation();
-  const [showMapAqiNotice, setShowMapAqiNotice] = useState(true);
+function Dashboard({ username, profileRevision, personalThreshold, onUnauthorized, onPlanTrip, onAlertSnapshotChange }: DashboardProps) {
   const [locationPromptDismissed, setLocationPromptDismissed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const refreshAfterLocation = useCallback(() => setReloadKey((current) => current + 1), []);
+  const { location, loading: locationLoading, error: locationError, requestLocation } = useGeolocation(refreshAfterLocation);
   const [advisoryResult, setAdvisoryResult] = useState<{ key: string; data: Advisory } | null>(null);
   const lastHistoryKey = useRef<string | null>(null);
   const lastExposureKey = useRef<string | null>(null);
@@ -77,10 +99,16 @@ function Dashboard({ username, profileRevision, onUnauthorized, onPlanTrip, onAl
     data?: AqiForecastResponse;
     error?: string;
   } | null>(null);
+  const [trafficResult, setTrafficResult] = useState<{
+    key: string;
+    data?: TrafficInfo;
+    error?: string;
+  } | null>(null);
   const [selectedStation, setSelectedStation] = useState<StationInfo | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [forecastRetryKey, setForecastRetryKey] = useState(0);
 
   const retryEnvironment = useCallback(() => setReloadKey((current) => current + 1), []);
+  const retryForecast = useCallback(() => setForecastRetryKey((current) => current + 1), []);
   const showLocationPrompt = !location && !locationPromptDismissed;
   const requestKey = location
     ? `${location.latitude},${location.longitude}:${reloadKey}`
@@ -88,6 +116,11 @@ function Dashboard({ username, profileRevision, onUnauthorized, onPlanTrip, onAl
   const environment = environmentResult?.key === requestKey ? environmentResult.data ?? null : null;
   const environmentError = environmentResult?.key === requestKey ? environmentResult.error ?? null : null;
   const environmentLoading = Boolean(requestKey && environmentResult?.key !== requestKey);
+  const aqi = parseAqi(environment?.aqi?.aqi);
+  const forecastRequestKey = requestKey ? `${requestKey}:${forecastRetryKey}:${aqi ?? 'no-current-aqi'}` : null;
+  const traffic = trafficResult?.key === requestKey ? trafficResult.data ?? null : null;
+  const trafficError = trafficResult?.key === requestKey ? trafficResult.error ?? null : null;
+  const trafficLoading = Boolean(requestKey && trafficResult?.key !== requestKey);
   const stations = environment?.stations ?? [];
   const stationsLoading = environmentLoading;
   const stationsError = environmentError
@@ -116,33 +149,76 @@ function Dashboard({ username, profileRevision, onUnauthorized, onPlanTrip, onAl
   useEffect(() => {
     if (!location || !requestKey) return;
     const controller = new AbortController();
-    getAqiForecast(location.latitude, location.longitude, controller.signal)
-      .then((data) => setForecastResult({ key: requestKey, data }))
+    getTraffic(location.latitude, location.longitude, controller.signal)
+      .then((data) => setTrafficResult({ key: requestKey, data }))
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === 'AbortError') return;
-        setForecastResult({
+        console.error('Could not load local traffic estimate', error);
+        setTrafficResult({
           key: requestKey,
-          error: error instanceof Error ? error.message : 'Forecast data is unavailable.',
+          error: 'The local traffic estimate is temporarily unavailable.',
         });
       });
     return () => controller.abort();
   }, [location, requestKey]);
 
+  useEffect(() => {
+    if (!location || !forecastRequestKey) return;
+    const controller = new AbortController();
+    getAqiForecast(location.latitude, location.longitude, controller.signal, undefined, aqi)
+      .then((data) => setForecastResult({ key: forecastRequestKey, data }))
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === 'AbortError') return;
+        console.error('Could not load AQI forecast', error);
+        setForecastResult({
+          key: forecastRequestKey,
+          error: 'The forecast is temporarily unavailable. Current air-quality readings remain available.',
+        });
+      });
+    return () => controller.abort();
+  }, [location, forecastRequestKey, aqi]);
+
   const quality = environment?.data_quality;
   const aqiError = environmentError
     ?? (quality?.aqi.status === 'unavailable' ? quality.aqi.message : null);
-  const aqi = parseAqi(environment?.aqi?.aqi);
-  const forecast = forecastResult?.key === requestKey ? forecastResult.data : null;
-  const forecastError = forecastResult?.key === requestKey ? forecastResult.error ?? null : null;
-  const forecastLoading = Boolean(requestKey && forecastResult?.key !== requestKey);
-  const oneHourAqi = forecast?.forecast?.find((point) => point.hour_ahead === 1)?.aqi ?? null;
-  const twentyFourHourAqi = forecast?.forecast?.find((point) => point.hour_ahead === 24)?.aqi ?? null;
-  const oldForecast = forecast?.hours_old !== null && forecast?.hours_old !== undefined && forecast.hours_old > 0;
+  const forecast = forecastResult?.key === forecastRequestKey ? forecastResult.data : null;
+  const forecastError = forecastResult?.key === forecastRequestKey ? forecastResult.error ?? null : null;
+  const forecastLoading = Boolean(forecastRequestKey && forecastResult?.key !== forecastRequestKey);
+  const oneHourForecast = forecast?.forecast?.find((point) => point.hour_ahead === 1);
+  const twentyFourHourForecast = forecast?.forecast?.find((point) => point.hour_ahead === 24);
+  const oneHourAqi = oneHourForecast?.aqi ?? null;
+  const twentyFourHourAqi = twentyFourHourForecast?.aqi ?? null;
+  const forecastUnavailable = Boolean(forecastError || forecast?.status === 'no_forecast');
+  const forecastUnavailableReason = forecastError
+    ? 'The forecast is temporarily unavailable. Current air-quality readings remain available.'
+    : forecast?.reason_code === 'no_station_nearby'
+      ? 'There is no monitoring station within 50 km of this location.'
+      : forecast?.reason_code === 'provider_unavailable'
+        ? forecast.reason ?? 'A forecast is temporarily unavailable. Current air-quality readings remain available.'
+        : forecast?.reason_code === 'api_timeout' || forecast?.reason_code === 'api_error'
+          ? 'The forecast is temporarily unavailable. Current air-quality readings remain available.'
+          : forecast?.reason_code === 'stale_data' || forecast?.reason_code === 'gaps'
+            ? 'Nearby stations do not have enough recent hourly PM2.5 readings to create a reliable forecast.'
+            : forecastUnavailable
+              ? forecast?.reason ?? 'A forecast is temporarily unavailable. Current air-quality readings remain available.'
+              : null;
+  const oldForecast = forecast?.is_stale === true;
   const dataAsOfLabel = forecast?.data_as_of
     ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(forecast.data_as_of))
     : null;
   const advisoryKey = aqi === null ? null : `${aqi}:${profileRevision}`;
   const advisory = advisoryResult?.key === advisoryKey ? advisoryResult.data : null;
+  const forecastChartPoints = (forecast?.forecast ?? []).map((point) => ({
+    hourAhead: point.hour_ahead,
+    timestamp: point.timestamp,
+    aqi: point.aqi,
+    lower: point.lower,
+    upper: point.upper,
+  }));
+  const forecastThreshold = advisory?.personal_threshold ?? personalThreshold;
+  const forecastIsEstimate = Boolean(
+    forecast?.is_estimate || forecast?.forecast.some((point) => point.is_estimate),
+  );
 
   useEffect(() => {
     if (!location || !environment || aqi === null) return;
@@ -172,9 +248,14 @@ function Dashboard({ username, profileRevision, onUnauthorized, onPlanTrip, onAl
   useEffect(() => {
     onAlertSnapshotChange({
       hasLocation: Boolean(location),
-      locationLabel: location?.label ?? null,
+      locationLabel: environment?.aqi?.city?.name ?? location?.label ?? null,
+      location: location ? {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        label: environment?.aqi?.city?.name ?? location.label ?? null,
+      } : null,
       currentAqi: aqi,
-      personalThreshold: advisory?.personal_threshold ?? null,
+      personalThreshold: advisory?.personal_threshold ?? personalThreshold,
       advisory,
       currentUpdatedAt: environment?.source_timestamp ?? null,
       currentLoading: environmentLoading,
@@ -182,17 +263,21 @@ function Dashboard({ username, profileRevision, onUnauthorized, onPlanTrip, onAl
       forecastPoints: forecast?.forecast ?? [],
       forecastLoading,
       forecastUnavailable: forecast?.status === 'no_forecast',
+      forecastUnavailableReason,
       forecastError,
+      forecastStale: forecast?.is_stale === true,
     });
   }, [
     location,
     environment,
     aqi,
     advisory,
+    personalThreshold,
     environmentLoading,
     aqiError,
     forecast,
     forecastLoading,
+    forecastUnavailableReason,
     forecastError,
     onAlertSnapshotChange,
   ]);
@@ -257,33 +342,19 @@ function Dashboard({ username, profileRevision, onUnauthorized, onPlanTrip, onAl
           onRetry={retryEnvironment}
           searchRadiusKm={quality?.aqi.search_radius_km ?? 100}
         />
-        {aqi !== null && showMapAqiNotice && (
-          <div className="map-air-note" role="status">
-            <span>Air quality is {aqi} AQI nearby. Check conditions before you leave.</span>
-            <button
-              type="button"
-              className="map-air-note-close"
-              aria-label="Dismiss air quality map notice"
-              onClick={() => setShowMapAqiNotice(false)}
-            >
-              ×
-            </button>
-          </div>
-        )}
         <LocationBanner
           location={location}
+          placeName={environment?.aqi?.city?.name ?? null}
           loading={locationLoading}
           error={locationError}
           onRequestLocation={requestLocation}
         />
       </div>
       <div className="air-summary">
-        <div className="air-summary-heading"><div><h1>Air near you</h1><p>{environment?.aqi?.city?.name ?? 'Nearby monitoring area'}</p></div><span>Updated {environment?.source_timestamp ? new Date(environment.source_timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}</span></div>
+        <div className="air-summary-heading"><div><h1>Air near you</h1><p>{environment?.aqi?.city?.name ?? 'Nearby monitoring area'}</p></div></div>
         <AqiCard
           value={aqi}
           dominantPollutant={environment?.aqi?.dominentpol ?? null}
-          station={environment?.aqi?.city?.name ?? null}
-          sourceTimestamp={environment?.source_timestamp ?? null}
           spatialQuality={quality?.aqi ?? null}
           loading={environmentLoading}
           error={aqiError}
@@ -309,62 +380,86 @@ function Dashboard({ username, profileRevision, onUnauthorized, onPlanTrip, onAl
             ) : (
               <>
               <AqiOutlook
-                label={oldForecast ? `Forecast from ${dataAsOfLabel}` : 'AQI in 1 hour'}
+                label={oneHourForecast?.is_estimate ? 'AQI in 1 hour · estimate' : oldForecast ? `Saved forecast from ${dataAsOfLabel}` : 'AQI in 1 hour'}
                 value={oneHourAqi}
-                detail={oldForecast && dataAsOfLabel ? `Based on data up to ${dataAsOfLabel}` : undefined}
-                unavailable={forecastError || forecast?.status === 'no_forecast' ? 'Forecast unavailable' : undefined}
+                detail={oneHourForecast?.is_estimate
+                  ? 'Estimated AQI'
+                  : oldForecast && dataAsOfLabel ? `Last received ${dataAsOfLabel}` : undefined}
+                unavailable={forecastUnavailable ? 'Unavailable' : undefined}
               />
               <AqiOutlook
-                label={oldForecast ? `Forecast from ${dataAsOfLabel}` : 'AQI in 24 hours'}
+                label={twentyFourHourForecast?.is_estimate ? 'AQI in 24 hours · estimate' : oldForecast ? `Saved forecast from ${dataAsOfLabel}` : 'AQI in 24 hours'}
                 value={twentyFourHourAqi}
-                detail={oldForecast && dataAsOfLabel ? `Based on data up to ${dataAsOfLabel}` : undefined}
-                unavailable={forecastError || forecast?.status === 'no_forecast' ? 'Forecast unavailable' : undefined}
+                detail={twentyFourHourForecast?.is_estimate
+                  ? 'Estimated AQI'
+                  : oldForecast && dataAsOfLabel ? `Last received ${dataAsOfLabel}` : undefined}
+                unavailable={forecastUnavailable ? 'Unavailable' : undefined}
               />
               </>
             )}
             <div className="outlook-metric traffic-outlook">
               <span className="outlook-label">Traffic nearby</span>
-              <strong className={environment?.traffic?.label ? `traffic-${environment.traffic.label.toLowerCase()}` : undefined}>
-                {trafficSummary(environment?.traffic, quality?.traffic.status === 'ok')}
+              <strong className={traffic?.label ? `traffic-${traffic.label.toLowerCase()}` : undefined}>
+                {trafficLoading
+                  ? 'Loading traffic…'
+                  : trafficSummary(traffic, traffic?.status === 'ok')}
               </strong>
-              {quality?.traffic.status === 'unavailable' && quality.traffic.message?.includes('TOMTOM_API_KEY') && (
-                <small>Add TOMTOM_API_KEY to enable traffic.</small>
-              )}
-              {quality?.traffic.status === 'ok' && !environment?.traffic?.is_estimate &&
-                environment?.traffic?.slowdown_pct !== null && environment?.traffic?.slowdown_pct !== undefined && (
-                <>
+              {traffic?.status === 'ok' && !traffic.is_estimate &&
+                traffic.slowdown_pct !== null && traffic.slowdown_pct !== undefined && (
+                <div className="traffic-outlook-details">
                   <small>
-                    {Math.round(environment.traffic.slowdown_pct) === 0
-                      ? 'Traffic is near free-flow speed.'
-                      : `About ${Math.round(environment.traffic.slowdown_pct)}% slower than usual.`}
+                    {Math.round(traffic.slowdown_pct) === 0
+                      ? 'Near free-flow speed.'
+                      : `${Math.round(traffic.slowdown_pct)}% slower than usual.`}
                   </small>
-                  <small>Based on {environment.traffic.segments_used ?? 0} nearby road segments.</small>
-                  {environment.traffic.current_speed !== null && environment.traffic.current_speed !== undefined &&
-                    environment.traffic.free_flow_speed !== null && environment.traffic.free_flow_speed !== undefined && (
-                      <small>{environment.traffic.current_speed} km/h current · {environment.traffic.free_flow_speed} km/h free flow</small>
+                  <small>{traffic.segments_used ?? 0} nearby road segments.</small>
+                  {traffic.current_speed !== null && traffic.current_speed !== undefined &&
+                    traffic.free_flow_speed !== null && traffic.free_flow_speed !== undefined && (
+                      <small>{traffic.current_speed} km/h current · {traffic.free_flow_speed} km/h free flow</small>
                     )}
-                </>
+                </div>
               )}
-              {quality?.traffic.status === 'ok' && environment?.traffic?.reason && (
-                <small>{environment.traffic.reason}</small>
+              {trafficError && (
+                <small>{trafficError}</small>
               )}
             </div>
           </div>
+          {forecastUnavailableReason && !forecastLoading && (
+            <div className="forecast-unavailable-note" role="status">
+              <p>{forecastUnavailableReason}</p>
+              <button type="button" className="outlook-retry-button" onClick={retryForecast}>
+                Retry forecast
+              </button>
+            </div>
+          )}
           {(forecast?.interpolated_hours ?? 0) > 0 && (
             <p className="outlook-data-note">
               Forecast estimates {forecast?.interpolated_hours} missing hourly reading{forecast?.interpolated_hours === 1 ? '' : 's'}.
             </p>
           )}
+          {forecast?.status === 'ok' && forecast.is_stale && (
+            <p className="outlook-data-note">Using saved station readings; forecast values are estimates.</p>
+          )}
+          {forecast?.status === 'ok' && forecast.source_url && (
+            <p className="outlook-data-note">
+              Forecast generated by the AirTint model using{' '}
+              <a href={forecast.source_url} target="_blank" rel="noreferrer">
+                {forecast.source_label ?? 'OpenAQ station data'}
+              </a>.
+            </p>
+          )}
         </section>
-        <button className="primary-action plan-trip-button" type="button" onClick={onPlanTrip}>Plan a trip</button>
       </div>
-      {advisory && (
+      <div className="dashboard-advisory-row">
+        <button className="primary-action plan-trip-button" type="button" onClick={onPlanTrip}>Plan a trip</button>
+        {advisory && (
         <section
           className={`advisory-banner${advisory.alert ? ' advisory-alert' : ''}`}
           aria-live="polite"
           aria-label="Personalized air quality advisory"
         >
           <div className="advisory-heading">
+            <span className={`advisory-status-icon${advisory.alert ? ' is-alert' : ''}`} aria-hidden="true">{advisory.alert ? '!' : '✓'}</span>
             <strong>{advisory.alert ? 'Personal AQI alert' : 'Personal AQI guidance'}</strong>
             <span>{advisory.category}</span>
           </div>
@@ -373,7 +468,43 @@ function Dashboard({ username, profileRevision, onUnauthorized, onPlanTrip, onAl
             {advisory.advisories.map((message) => <li key={message}>{message}</li>)}
           </ul>
         </section>
-      )}
+        )}
+      </div>
+      <section
+        className="location-forecast-card panel"
+        aria-labelledby="location-forecast-title"
+        aria-busy={forecastLoading}
+      >
+        <div className="location-forecast-heading">
+          <div>
+            <p className="eyebrow">YOUR LOCATION</p>
+            <h2 id="location-forecast-title">Next 24 hours</h2>
+            <p>Hourly AQI forecast at your current location.</p>
+          </div>
+          {forecastIsEstimate && <span className="location-forecast-badge">Estimate</span>}
+        </div>
+        {forecastLoading && <p className="location-forecast-state" role="status">Loading your hourly AQI forecast…</p>}
+        {!forecastLoading && forecastChartPoints.length > 0 && !forecastUnavailable && (
+          <div className="location-forecast-chart">
+            <AqiForecastChart
+              points={forecastChartPoints}
+              threshold={forecastThreshold}
+              thresholdLabel={forecastThreshold === null ? undefined : `Your limit ${forecastThreshold}`}
+              title="Next 24 hours AQI forecast at your current location"
+              ariaLabel={`Next 24 hours of AQI forecast at your current location${forecastThreshold === null ? '' : `; personal limit ${forecastThreshold}`}`}
+            />
+          </div>
+        )}
+        {!forecastLoading && (forecastUnavailable || forecastChartPoints.length === 0) && (
+          <p className="location-forecast-state" role="status">
+            {location ? 'An hourly AQI forecast is unavailable right now.' : 'Allow location access to see your local forecast.'}
+          </p>
+        )}
+      </section>
+      <ExposureHistory
+        personalThreshold={forecastThreshold}
+        onUnauthorized={onUnauthorized}
+      />
     </>
   );
 }
@@ -388,7 +519,7 @@ function AqiOutlook({ label, value, detail, unavailable }: { label: string; valu
       ) : (
         <>
           <strong className="outlook-value">{value}</strong>
-          <span className="outlook-category">{category?.label}</span>
+            <span className={`outlook-category band-pill tone-${category?.tone}`}>{category?.label}</span>
         </>
       )}
       {detail && <small>{detail}</small>}
@@ -399,16 +530,25 @@ function AqiOutlook({ label, value, detail, unavailable }: { label: string; valu
 interface AuthenticatedAppProps {
   session: Session;
   onLogout: () => void;
+  onAccountUpdated: (token: string, username: string) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
 }
 
-function AuthenticatedApp({ session, onLogout, theme, onToggleTheme }: AuthenticatedAppProps) {
-  const [page, setPage] = useState<Page>('map');
+function AuthenticatedApp({
+  session,
+  onLogout,
+  onAccountUpdated,
+  theme,
+  onToggleTheme,
+}: AuthenticatedAppProps) {
+  const [page, setPage] = useState<Page>(initialPage);
   const [profileRevision, setProfileRevision] = useState(0);
+  const [personalThreshold, setPersonalThreshold] = useState<number | null>(null);
   const [alertSnapshot, setAlertSnapshot] = useState<AlertSnapshot>({
     hasLocation: false,
     locationLabel: null,
+    location: null,
     currentAqi: null,
     personalThreshold: null,
     advisory: null,
@@ -418,9 +558,43 @@ function AuthenticatedApp({ session, onLogout, theme, onToggleTheme }: Authentic
     forecastPoints: [],
     forecastLoading: false,
     forecastUnavailable: false,
+    forecastUnavailableReason: null,
     forecastError: null,
+    forecastStale: false,
   });
+  const previewAqi = import.meta.env.DEV
+    ? new URLSearchParams(window.location.search).get('aqi')
+    : null;
+  const parsedPreviewAqi = previewAqi !== null && /^\d+(?:\.\d+)?$/.test(previewAqi)
+    ? Number(previewAqi)
+    : null;
+  const aqiState = aqiStateFor(parsedPreviewAqi ?? alertSnapshot.currentAqi);
+
+  useEffect(() => {
+    document.documentElement.dataset.aqiState = aqiState;
+  }, [aqiState]);
   const onUnauthorized = useCallback(() => onLogout(), [onLogout]);
+  useEffect(() => {
+    const controller = new AbortController();
+    authFetch('/users/me', { signal: controller.signal })
+      .then(async (response) => {
+        if (response.status === 401) {
+          onUnauthorized();
+          return;
+        }
+        if (!response.ok) throw new Error(`Could not load alert settings (HTTP ${response.status}).`);
+        const user = await response.json() as { personal_threshold?: unknown };
+        if (typeof user.personal_threshold === 'number' && Number.isFinite(user.personal_threshold)) {
+          setPersonalThreshold(user.personal_threshold);
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name !== 'AbortError') {
+          console.error('Could not load personal alert threshold', error);
+        }
+      });
+    return () => controller.abort();
+  }, [session.token, profileRevision, onUnauthorized]);
   const selectedTab = page;
   const pages: { id: Extract<Page, 'map' | 'trips' | 'alerts' | 'profile'>; label: string; icon: string }[] = [
     { id: 'map', label: 'Map', icon: 'map' },
@@ -447,11 +621,17 @@ function AuthenticatedApp({ session, onLogout, theme, onToggleTheme }: Authentic
   );
 
   return (
-    <DashboardLayout navigation={navigation} theme={theme} onToggleTheme={onToggleTheme}>
+    <DashboardLayout
+      navigation={navigation}
+      theme={theme}
+      onToggleTheme={onToggleTheme}
+      locationLabel={alertSnapshot.locationLabel}
+    >
       <div className="dashboard-home" hidden={page !== 'map'}>
         <Dashboard
           username={session.username}
           profileRevision={profileRevision}
+          personalThreshold={personalThreshold}
           onUnauthorized={onUnauthorized}
           onPlanTrip={() => setPage('trips')}
           onAlertSnapshotChange={setAlertSnapshot}
@@ -464,6 +644,7 @@ function AuthenticatedApp({ session, onLogout, theme, onToggleTheme }: Authentic
       {page === 'alerts' && (
         <AlertsPage
           snapshot={alertSnapshot}
+          personalThreshold={personalThreshold}
           onShowMap={() => setPage('map')}
           onOpenProfile={() => setPage('profile')}
         />
@@ -472,8 +653,11 @@ function AuthenticatedApp({ session, onLogout, theme, onToggleTheme }: Authentic
       {page === 'profile' && (
         <ProfilePage
           onLogout={onLogout}
-          onProfileSaved={() => setProfileRevision((revision) => revision + 1)}
-          onShowMap={() => setPage('map')}
+          onProfileSaved={(threshold) => {
+            setPersonalThreshold(threshold);
+            setProfileRevision((revision) => revision + 1);
+          }}
+          onAccountUpdated={onAccountUpdated}
         />
       )}
     </DashboardLayout>
@@ -492,9 +676,20 @@ export default function App() {
   );
   const theme = themeMode === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themeMode;
   const checkingSession = Boolean(session && checkedToken !== session.token);
+  const visualStyle = {
+    '--card-darkness-percent': '75%',
+    '--card-darkness-strong-percent': '86%',
+    '--nested-darkness-percent': '63%',
+    '--orb-glow-opacity': '.595',
+    '--orb-glow-blur': '12.1px',
+    '--orb-particle-glow': '2.03px',
+    '--pollutant-glow': '24px',
+    '--pollutant-glow-opacity': '54%',
+  } as CSSProperties;
 
   const logout = useCallback(() => {
     clearSession();
+    clearLastKnownLocation();
     setSessionState(null);
     setCheckedToken(null);
   }, []);
@@ -515,6 +710,11 @@ export default function App() {
 
   const authenticated = useCallback(() => {
     setSessionState(getSession());
+  }, []);
+  const accountUpdated = useCallback((token: string, username: string) => {
+    setSession(token, username);
+    setSessionState({ token, username });
+    setCheckedToken(token);
   }, []);
 
   useEffect(() => {
@@ -537,23 +737,22 @@ export default function App() {
       return nextTheme;
     });
   }, [systemPrefersDark]);
-
   if (!session) {
     return (
-      <div className="app-root" data-theme={theme}>
+      <div className="app-root" data-theme={theme} style={visualStyle}>
         <AuthPage onAuthenticated={authenticated} theme={theme} onToggleTheme={toggleTheme} />
       </div>
     );
   }
   if (checkingSession) {
-    return <div className="app-root" data-theme={theme}><main className="session-check" role="status">Checking your session...</main></div>;
+    return <div className="app-root" data-theme={theme} style={visualStyle}><main className="session-check" role="status">Checking your session...</main></div>;
   }
   return (
-    <div className="app-root" data-theme={theme}>
+    <div className="app-root" data-theme={theme} style={visualStyle}>
       <AuthenticatedApp
-        key={session.token}
         session={session}
         onLogout={logout}
+        onAccountUpdated={accountUpdated}
         theme={theme}
         onToggleTheme={toggleTheme}
       />

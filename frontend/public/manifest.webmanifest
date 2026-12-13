@@ -1,0 +1,12 @@
+{
+  "name": "AirTint",
+  "short_name": "AirTint",
+  "start_url": "/?page=map",
+  "display": "standalone",
+  "background_color": "#101313",
+  "theme_color": "#d8f56a",
+  "description": "Personal air-quality, forecast and traffic information.",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -67,9 +67,14 @@ export default function AuthPage({ onAuthenticated, theme, onToggleTheme }: Auth
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       </div>
       <section className="auth-card" aria-labelledby="auth-title">
-        <a className="wordmark auth-wordmark" href="/" aria-label="AI-AQI home">
-          <span className="wordmark-mark" aria-hidden="true">A</span>
-          <span><strong>AI-AQI</strong><small>Air near you</small></span>
+        <a className="wordmark auth-wordmark" href="/" aria-label="AirTint home">
+          <img
+            className={`wordmark-logo wordmark-logo-${theme}`}
+            src={theme === 'dark' ? '/airtint-logo-light.svg' : '/airtint-logo-dark.svg'}
+            alt=""
+            aria-hidden="true"
+          />
+          <span><strong>AirTint</strong><small>Air near you</small></span>
         </a>
         <p className="eyebrow">PERSONAL AIR QUALITY</p>
         <h1 id="auth-title">{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>

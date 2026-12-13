@@ -10,8 +10,10 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
-DB_PATH = ROOT / "data" / "live_cache" / "hourly.sqlite"
+from services.storage_paths import LIVE_CACHE_DIR, PROJECT_DIR
+
+ROOT = PROJECT_DIR
+DB_PATH = LIVE_CACHE_DIR / "hourly.sqlite"
 _INIT_LOCK = threading.Lock()
 _INITIALIZED = False
 
@@ -199,9 +201,10 @@ def get_station_window(station_id: int, as_of=None) -> dict:
 
 
 def get_latest_complete_window(station_id: int, as_of=None, lookback_hours: int = 72) -> dict:
-    """Find the newest 24 real consecutive PM2.5 hours ending within lookback_hours.
+    """Find the newest forecastable 24-hour PM2.5 window in the lookback period.
 
-    This reads only stored rows. It does not reindex, interpolate, or fill gaps.
+    At least 18 hours must be observed, both endpoints must be real readings, and
+    any interior gaps must be short enough for the forecast service to interpolate.
     """
     initialize()
     now_hour = _utc_hour(as_of or datetime.now(timezone.utc))
@@ -223,22 +226,34 @@ def get_latest_complete_window(station_id: int, as_of=None, lookback_hours: int 
     for column in ("pm25", "temperature", "humidity", "aqi_pm25"):
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
     frame = frame.dropna(subset=["hour_utc"]).drop_duplicates("hour_utc", keep="last").sort_values("hour_utc")
-    usable = frame.loc[frame["pm25"].notna() & frame["aqi_pm25"].notna()].reset_index(drop=True)
+    usable = frame.loc[frame["pm25"].notna() & frame["aqi_pm25"].notna()]
     newest = usable["hour_utc"].max() if not usable.empty else pd.NaT
-    for end_index in range(len(usable) - 1, 22, -1):
-        block = usable.iloc[end_index - 23:end_index + 1]
-        times = block["hour_utc"].array
-        if (times[-1] < earliest_end or times[-1] > now_hour or
-                (times[1:] - times[:-1] != pd.Timedelta(hours=1)).any()):
+    full_hours = pd.date_range(start=query_start, end=now_hour, freq="h", tz="UTC")
+    hourly = frame.set_index("hour_utc").reindex(full_hours)
+    hourly.index.name = "hour_utc"
+    for end_index in range(len(hourly) - 1, 22, -1):
+        end = hourly.index[end_index]
+        if end < earliest_end:
             continue
-        real_window = block.reset_index(drop=True).copy()
-        return {"station_id": int(station_id), "frame": real_window,
-                "data_as_of": real_window["hour_utc"].iloc[-1],
+        block = hourly.iloc[end_index - 23:end_index + 1]
+        observed = block["pm25"].notna() & block["aqi_pm25"].notna()
+        observed_count = int(observed.sum())
+        if observed_count < 18 or not observed.iloc[0] or not observed.iloc[-1]:
+            continue
+        interpolated = block[["pm25", "aqi_pm25"]].interpolate(
+            method="time", limit=6, limit_area="inside"
+        )
+        if interpolated.isna().any().any():
+            continue
+        return {"station_id": int(station_id), "frame": block.reset_index().copy(),
+                "data_as_of": end,
                 "newest_hour": None if pd.isna(newest) else newest,
-                "complete_hours_24": 24, "is_complete": True}
+                "complete_hours_24": observed_count, "is_complete": observed_count == 24,
+                "usable_for_forecast": True, "interpolated_hours": 24 - observed_count}
     return {"station_id": int(station_id), "frame": frame, "data_as_of": None,
             "newest_hour": None if pd.isna(newest) else newest,
-            "complete_hours_24": int(len(usable)), "is_complete": False}
+            "complete_hours_24": int(len(usable)), "is_complete": False,
+            "usable_for_forecast": False, "interpolated_hours": 0}
 
 
 def cache_is_stale(station_id: int, max_age_seconds: float = 1800) -> bool:

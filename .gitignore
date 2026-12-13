@@ -16,6 +16,8 @@ venv/
 env/
 backend/users.db
 backend/users.db-*
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
 __pycache__/
@@ -52,6 +54,7 @@ pnpm-debug.log*
 
 # Local screenshots and review artifacts
 screenshots/
+docs/
 .ipynb_checkpoints/
 _to_delete/
 
@@ -64,7 +67,20 @@ _to_delete/
 Thumbs.db
 Desktop.ini
 
-data/
+data/*
+!data/india/
+data/india/*
+!data/india/station_table.csv
 ml/outputs/
 
 Milestone2_Submission/
+
+# Local frontend tooling and generated previews
+frontend/.tsupgrader/
+frontend/.vite/
+*.tsbuildinfo
+docs/screenshots/
+
+design-reference/
+README_old.md
+

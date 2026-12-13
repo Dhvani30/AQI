@@ -11,8 +11,6 @@ from services.weather_service import get_weather_data
 
 def _source_status(value, label: str):
     if isinstance(value, Exception) or value is None:
-        if label == "Traffic" and isinstance(value, Exception) and "TOMTOM_API_KEY" in str(value):
-            return {"status": "unavailable", "message": "Add TOMTOM_API_KEY to enable traffic."}
         return {"status": "unavailable", "message": f"{label} data could not be loaded."}
     if isinstance(value, dict) and value.get("status") == "unavailable":
         return {"status": "unavailable", "message": value.get("reason") or f"{label} data could not be loaded."}

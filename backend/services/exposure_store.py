@@ -1,12 +1,13 @@
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from services.storage_paths import USER_DB_PATH
 
-DB_PATH = Path(__file__).resolve().parents[1] / "users.db"
+DB_PATH = USER_DB_PATH
 
 
 def _connect():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DB_PATH, timeout=10)
     connection.row_factory = sqlite3.Row
     return connection

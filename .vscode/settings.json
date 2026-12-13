@@ -33,5 +33,17 @@
     "**/data/**",
     "**/ml/outputs/**",
     "**/__pycache__/**"
+  ],
+  "python-envs.pythonProjects": [
+    {
+      "path": "backend",
+      "envManager": "ms-python.python:system",
+      "packageManager": "ms-python.python:pip"
+    },
+    {
+      "path": ".",
+      "envManager": "ms-python.python:venv",
+      "packageManager": "ms-python.python:pip"
+    }
   ]
 }

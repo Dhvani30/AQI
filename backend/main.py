@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
@@ -5,12 +7,19 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from db_service import test_connection
 from router import api, auth, cache, environment, forecast, location, model_info, routes, spatial, user
-from services.forecast_service import initialize_forecast_service
 
 app = FastAPI(title="AQI prediction API")
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],)
@@ -24,11 +33,6 @@ app.include_router(spatial.router)
 app.include_router(routes.router)
 app.include_router(model_info.router)
 app.include_router(cache.router)
-
-
-@app.on_event("startup")
-def load_forecast_models_once():
-    initialize_forecast_service()
 
 
 @app.exception_handler(RequestValidationError)

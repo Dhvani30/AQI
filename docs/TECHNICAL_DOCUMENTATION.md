@@ -2,7 +2,7 @@
 
 ## Overview
 
-AI-AQI is a location-aware air-quality dashboard for the Weeks 1–2 milestone. The browser obtains the user's location with permission; the FastAPI backend combines WAQI air-quality, OpenWeatherMap weather, and TomTom traffic responses and stores readings in InfluxDB Cloud. The frontend also requests nearby WAQI monitoring stations for the map.
+AirTint is a location-aware air-quality dashboard. The browser obtains the user's location with permission; the FastAPI backend combines WAQI air-quality and OpenWeatherMap weather data and stores readings in InfluxDB Cloud. TomTom provides live traffic and is preferred for traffic-aware trip routes; OSRM is used as a fallback for route geometry and non-traffic duration estimates. Successful TomTom traffic observations are stored in a local SQLite history for estimates during provider outages. Forecast requests use the local trained model and station cache, rolling cached AQI inputs forward when current readings are unavailable.
 
 ## Architecture
 
@@ -11,16 +11,16 @@ flowchart LR
   Browser[React dashboard] -->|Geolocation and API requests| API[FastAPI]
   API --> AQI[WAQI]
   API --> Weather[OpenWeatherMap]
-  API --> Traffic[TomTom Traffic]
+  API --> Traffic[TomTom traffic]
+  Traffic -->|cached TomTom history| LocalDB[(Local SQLite)]
   API -->|environmental_readings| DB[(InfluxDB Cloud)]
   AQI --> API
   Weather --> API
-  Traffic --> API
   API --> Browser
   Browser -->|OpenStreetMap tiles| OSM[Tile service]
 ```
 
-The three provider requests run independently. A provider failure is represented in `data_quality`; available sources still return. API and provider calls use bounded HTTP timeouts.
+Air-quality, weather, and traffic requests run independently. TomTom supplies live traffic flow and preferred traffic-aware trip routes. If live traffic is unavailable, the service uses locally saved TomTom observations, falling back to a time-of-day estimate until it has collected enough local data. Route requests fall back to OSRM when TomTom routing is unavailable; OSRM does not provide live traffic estimates.
 
 ## Repository layout
 
@@ -70,7 +70,7 @@ Never commit `.env`. Run the API from `backend/`:
 
 ```powershell
 cd backend
-uvicorn main:app --reload
+uvicorn main:app --reload --reload-dir . --reload-dir ../ml
 ```
 
 In a separate terminal:
@@ -199,7 +199,7 @@ The database verification script queries the last 24 hours and records observed 
 - Some stations do not report every pollutant, including ozone. Missing readings are shown as em dashes.
 - IDW is a spatial estimate from current WAQI station AQIs, not an official reading at the user's coordinates; its accuracy depends on station density and source freshness.
 - WAQI pollutant sub-indices are not concentration measurements unless the provider explicitly supplies concentration units.
-- Manual location search, IP-location comparison, forecasting, route advice, and push notifications are outside this milestone.
+- Manual location search, IP-location comparison, forecasting, and route advice are outside this milestone.
 - OAuth/social login is not implemented.
 - Password-reset email is not implemented in this development scope.
 - JWT secret rotation and token revocation are not implemented; existing tokens remain valid until their 24-hour expiration unless the signing secret changes.

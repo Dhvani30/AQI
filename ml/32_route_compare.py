@@ -57,6 +57,8 @@ def _route_metrics(route: dict, as_of, station_cache=None) -> dict:
         "route_id": route.get("route_id"),
         "distance_m": float(route["total_distance_m"]),
         "duration_s": float(route["total_duration_s"]),
+        "traffic_delay_s": route.get("traffic_delay_s"),
+        "no_traffic_duration_s": route.get("no_traffic_duration_s"),
         "provider": route.get("provider", "unknown"),
         "traffic_aware": bool(route.get("traffic_aware", False)),
         "geometry": route.get("geometry", []),
@@ -145,12 +147,12 @@ def compare_routes(origin, destination, depart_at, as_of, travel_mode="car") -> 
                 "message": "Origin and destination are the same point."}
     try:
         routes = routing.get_routes(start, end, departure, travel_mode=travel_mode, max_alternatives=3)
-    except Exception as exc:
-        reason = "Routing providers are unavailable; no route was estimated."
+    except RuntimeError:
+        reason = "Routing providers are unavailable."
         return {"status": "routing_unavailable", "routes": [], "recommendation": None,
                 "origin": list(start), "destination": list(end),
                 "depart_at": departure.isoformat(), "as_of": cutoff.isoformat(),
-                "reason": reason, "message": f"{reason} ({type(exc).__name__})"}
+                "reason": reason, "message": f"{reason} no route was estimated."}
     if not routes:
         return {"status": "no_alternatives", "routes": [], "recommendation": None,
                 "origin": list(start), "destination": list(end),
@@ -293,7 +295,7 @@ Full route-level and segment-level responses are in `ml/outputs/route_compare_ex
 - The model forecast is limited to 24 hours; observed fallback is stale relative to later arrival times.
 - Stored station data stops in November, so it cannot represent current conditions.
 - The model is the current version and should be replaced after retraining and validation.
-- OSRM fallback is not traffic-aware; public routing services can return fewer alternatives or be unavailable.
+- TomTom routes include traffic estimates; OSRM fallback routes do not. Routing reports an error if both providers are unavailable.
 - Interpolation quality falls where stations are sparse; segments beyond the spatial coverage limit are marked no data.
 """
     output = ROOT / "docs" / "route_estimator.md"

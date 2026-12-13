@@ -1,31 +1,47 @@
 import { useEffect } from 'react';
 import L from 'leaflet';
 import {
-  CircleMarker,
   MapContainer,
   Marker,
   Popup,
   TileLayer,
+  Tooltip,
   useMap,
 } from 'react-leaflet';
-import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
-import markerIcon from 'leaflet/dist/images/marker-icon.png';
-import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 
 import type { UserLocation } from '../../hooks/useGeolocation';
 import type { PollutantKey, StationInfo } from '../../services/api';
 
 import 'leaflet/dist/leaflet.css';
 
-L.Marker.prototype.options.icon = L.icon({
-  iconRetinaUrl: markerIcon2x,
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
+function numericAqi(value: number | string | null): number | null {
+  if (value === null || value === '-') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function aqiTone(value: number | string | null): string {
+  const numericValue = numericAqi(value);
+  if (numericValue === null) return 'unknown';
+  if (numericValue <= 50) return 'good';
+  if (numericValue <= 100) return 'moderate';
+  if (numericValue <= 150) return 'sensitive';
+  if (numericValue <= 200) return 'unhealthy';
+  if (numericValue <= 300) return 'very-unhealthy';
+  return 'hazardous';
+}
+
+function stationIcon(value: number | string | null) {
+  const numericValue = numericAqi(value);
+  const label = numericValue === null ? '–' : Math.round(numericValue).toString();
+  return L.divIcon({
+    className: `aqi-marker aqi-marker-${aqiTone(value)}`,
+    html: `<span>${label}</span>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -18],
+  });
+}
 
 interface PollutionMapProps {
   location: UserLocation | null;
@@ -85,7 +101,7 @@ export default function PollutionMap({
   if (!location) {
     return (
       <section className="panel map-panel" aria-labelledby="map-title">
-        <div className="panel-heading"><div><p className="eyebrow">MONITORING STATIONS</p><h2 id="map-title">Air near you</h2></div></div>
+        <div className="panel-heading map-panel-heading"><div><p className="eyebrow">AIR QUALITY · LIVE</p><h2 id="map-title">Regional air layer</h2></div><span className="map-live-pill"><i /> LIVE</span></div>
         <div className="map-empty">Share your location to see nearby monitoring stations.</div>
       </section>
     );
@@ -94,14 +110,15 @@ export default function PollutionMap({
   return (
     <section className="panel map-panel" aria-labelledby="map-title">
       <div className="panel-heading">
-        <div><p className="eyebrow">MONITORING STATIONS</p><h2 id="map-title">Air near you</h2></div>
-        <span className="muted-label">Search radius {searchRadiusKm} km</span>
+        <div><p className="eyebrow">AIR QUALITY · LIVE</p><h2 id="map-title">Regional air layer</h2></div>
+        <div className="map-heading-meta"><span className="map-live-pill"><i /> LIVE</span><span className="muted-label">{searchRadiusKm} km radius</span></div>
       </div>
       <div className={`map-content${selectedStation ? ' map-content-selected' : ''}`}>
         <div className="map-frame">
           <MapContainer
             center={[location.latitude, location.longitude]}
             zoom={12}
+            zoomControl={false}
             scrollWheelZoom
             className="leaflet-map"
           >
@@ -110,19 +127,23 @@ export default function PollutionMap({
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
-            <CircleMarker
-              center={[location.latitude, location.longitude]}
-              radius={8}
-              pathOptions={{ color: '#075852', fillColor: '#0b756c', fillOpacity: 1, weight: 3 }}
+            <Marker
+              position={[location.latitude, location.longitude]}
+              icon={L.divIcon({ className: 'aqi-marker aqi-marker-user', html: '<span aria-hidden="true">⌖</span>', iconSize: [36, 36], iconAnchor: [18, 18] })}
+              title="Your device location"
+              alt="Your device location"
             >
               <Popup>Your device location</Popup>
-            </CircleMarker>
+            </Marker>
             {stations.map((station) => (
               <Marker
                 key={station.uid}
                 position={[station.latitude, station.longitude]}
+                icon={stationIcon(station.aqi)}
+                title={`${station.name}, AQI ${station.aqi ?? 'unavailable'}`}
                 eventHandlers={{ click: () => onSelectStation(station) }}
               >
+                <Tooltip permanent direction="bottom" offset={[0, 13]} className="aqi-marker-name">{station.name}</Tooltip>
                 <Popup>
                   <strong>{station.name}</strong>
                   <p>AQI: {station.aqi ?? '—'}</p>

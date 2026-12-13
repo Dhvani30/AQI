@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 
-from model.user import EvaluateRequest, HealthProfile
+from model.user import AccountProfileUpdate, EvaluateRequest, HealthProfile
 from router.auth import get_current_user
-from services import advisory_service, profile_store
+from services import advisory_service, auth_service, profile_store
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -13,6 +13,20 @@ def get_current_profile(username: str = Depends(get_current_user)):
     if user is None:
         raise HTTPException(status_code=401, detail="Invalid or expired authentication token")
     return user
+
+
+@router.put("/me/profile")
+def update_account_profile(
+    account: AccountProfileUpdate,
+    username: str = Depends(get_current_user),
+):
+    if not profile_store.update_account(username, account.username, account.email):
+        raise HTTPException(status_code=409, detail="That username is already in use.")
+    return {
+        "username": account.username,
+        "email": account.email,
+        "token": auth_service.create_token(account.username),
+    }
 
 
 @router.put("/me/health-profile")

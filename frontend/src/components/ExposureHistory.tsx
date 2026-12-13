@@ -11,7 +11,6 @@ import { clearSession } from '../services/auth';
 interface ExposureHistoryProps {
   personalThreshold: number | null;
   onUnauthorized: () => void;
-  onShowMap: () => void;
 }
 
 const PAGE_SIZE = 50;
@@ -23,6 +22,15 @@ function categoryFor(aqi: number): string {
   if (aqi <= 200) return 'Unhealthy';
   if (aqi <= 300) return 'Very unhealthy';
   return 'Hazardous';
+}
+
+function toneFor(aqi: number): string {
+  if (aqi <= 50) return 'good';
+  if (aqi <= 100) return 'moderate';
+  if (aqi <= 150) return 'sensitive';
+  if (aqi <= 200) return 'unhealthy';
+  if (aqi <= 300) return 'very-unhealthy';
+  return 'hazardous';
 }
 
 function formatRecordedAt(timestamp: string): string {
@@ -71,7 +79,6 @@ function downloadCsv(records: ExposureRecord[], days: number) {
 export default function ExposureHistory({
   personalThreshold,
   onUnauthorized,
-  onShowMap,
 }: ExposureHistoryProps) {
   const [days, setDays] = useState(30);
   const [history, setHistory] = useState<ExposureHistoryResponse | null>(null);
@@ -123,7 +130,8 @@ export default function ExposureHistory({
   const dailyReadings = useMemo(() => (
     [...(history?.daily ?? [])].slice(0, 14).reverse()
   ), [history?.daily]);
-  const chartMaximum = Math.max(50, ...dailyReadings.map((day) => day.peak_aqi));
+  const chartMaximum = Math.max(50, personalThreshold ?? 0, ...dailyReadings.map((day) => day.peak_aqi)) * 1.15;
+  const [showAllReadings, setShowAllReadings] = useState(false);
 
   const loadMore = async () => {
     if (!history?.has_more || loadingMore) return;
@@ -134,6 +142,30 @@ export default function ExposureHistory({
       setHistory((current) => current
         ? { ...next, records: [...current.records, ...next.records] }
         : next);
+    } catch (reason) {
+      handleError(reason);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const loadAllReadings = async () => {
+    if (!history?.has_more || loadingMore) {
+      setShowAllReadings(true);
+      return;
+    }
+    setLoadingMore(true);
+    setError(null);
+    try {
+      let latest = history;
+      const records = [...history.records];
+      while (latest.has_more) {
+        latest = await getExposureHistory(days, PAGE_SIZE, records.length, new AbortController().signal);
+        if (latest.records.length === 0) break;
+        records.push(...latest.records);
+      }
+      setHistory({ ...latest, records, has_more: false });
+      setShowAllReadings(true);
     } catch (reason) {
       handleError(reason);
     } finally {
@@ -259,7 +291,6 @@ export default function ExposureHistory({
               ? `There are no recorded readings in the last ${days} days.`
               : 'Your history starts after the app records an AQI reading for a shared location. Earlier location fixes did not include saved AQI readings.'}
           </p>
-          {!error && <button type="button" onClick={onShowMap}>Open map and share location</button>}
         </div>
       ) : (
         <>
@@ -298,22 +329,33 @@ export default function ExposureHistory({
               <div
                 className="exposure-daily-chart"
                 role="img"
-                aria-label="Daily average AQI from saved readings. These are sample summaries, not a time-weighted personal dose."
+                aria-label={`Daily average AQI from saved readings${personalThreshold === null ? '' : `, personal limit ${personalThreshold} AQI`}. These are sample summaries, not a time-weighted personal dose.`}
               >
-                {dailyReadings.map((day) => {
-                  const averageHeight = Math.max(4, (day.average_aqi / chartMaximum) * 100);
-                  const peakMarker = Math.min(100, (day.peak_aqi / chartMaximum) * 100);
-                  return (
-                    <div className="exposure-day-column" key={day.date} title={`${day.date}: average ${Math.round(day.average_aqi)}, peak ${Math.round(day.peak_aqi)} AQI, ${day.samples} sample${day.samples === 1 ? '' : 's'}`}>
-                      <div className="exposure-day-value">{Math.round(day.average_aqi)}</div>
-                      <div className="exposure-day-bar-wrap">
-                        <span className="exposure-day-peak" style={{ bottom: `${peakMarker}%` }} />
+                <div className="exposure-daily-plot">
+                  {personalThreshold !== null && (
+                    <div
+                      className="exposure-limit-line"
+                      aria-hidden="true"
+                      style={{ bottom: `${Math.min(100, (personalThreshold / chartMaximum) * 100)}%` }}
+                    />
+                  )}
+                  {dailyReadings.map((day) => {
+                    const averageHeight = Math.max(4, (day.average_aqi / chartMaximum) * 100);
+                    return (
+                      <div className={`exposure-day-column tone-${toneFor(day.average_aqi)}`} key={day.date} title={`${day.date}: average ${Math.round(day.average_aqi)}, peak ${Math.round(day.peak_aqi)} AQI, ${day.samples} sample${day.samples === 1 ? '' : 's'}`}>
+                        <div className="exposure-day-value" style={{ top: `${100 - averageHeight}%` }}>{Math.round(day.average_aqi)}</div>
                         <span className="exposure-day-bar" style={{ height: `${averageHeight}%` }} />
                       </div>
-                      <span className="exposure-day-label">{new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+                <div className="exposure-day-labels" aria-hidden="true">
+                  {dailyReadings.map((day) => (
+                    <span className="exposure-day-label" key={day.date}>
+                      {new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    </span>
+                  ))}
+                </div>
               </div>
               <p className="exposure-chart-note">Averages are calculated only from saved readings; gaps between readings are not estimated.</p>
             </section>
@@ -327,20 +369,24 @@ export default function ExposureHistory({
                 <span>{total} total</span>
               </div>
               <div className="exposure-record-list">
-                {history?.records.map((record) => {
+                {history?.records.slice(0, showAllReadings ? history.records.length : 5).map((record) => {
                   const aboveLimit = personalThreshold !== null && record.aqi > personalThreshold;
                   return (
                     <article className={`exposure-record${aboveLimit ? ' exposure-record-above-limit' : ''}`} key={record.id}>
                       <div className="exposure-record-icon" aria-hidden="true">{aboveLimit ? '!' : '•'}</div>
                       <div className="exposure-record-copy">
-                        <strong>{record.location_label || `${record.latitude.toFixed(3)}, ${record.longitude.toFixed(3)}`}</strong>
+                        {record.location_label ? (
+                          <strong>{record.location_label}</strong>
+                        ) : (
+                          <strong className="exposure-record-coordinates">{record.latitude.toFixed(3)}, {record.longitude.toFixed(3)}</strong>
+                        )}
                         <span>{formatRecordedAt(record.recorded_at)}</span>
                         <small>
                           {record.quality_method?.replaceAll('_', ' ') ?? 'AQI reading'}
                           {record.confidence ? ` · ${record.confidence} confidence` : ''}
                         </small>
                       </div>
-                      <div className="exposure-record-aqi">
+                      <div className={`exposure-record-aqi tone-${toneFor(record.aqi)}`}>
                         <strong>{Math.round(record.aqi)}</strong>
                         <span>{categoryFor(record.aqi)}</span>
                       </div>
@@ -348,7 +394,12 @@ export default function ExposureHistory({
                   );
                 })}
               </div>
-              {history?.has_more && (
+              {!showAllReadings && total > 5 && (
+                <button className="exposure-load-more" type="button" onClick={loadAllReadings} disabled={loadingMore}>
+                  {loadingMore ? 'Loading all readings…' : `Show all (${total})`}
+                </button>
+              )}
+              {history?.has_more && showAllReadings && (
                 <button className="exposure-load-more" type="button" onClick={loadMore} disabled={loadingMore}>
                   {loadingMore ? 'Loading…' : 'Load more readings'}
                 </button>
