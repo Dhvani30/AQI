@@ -268,3 +268,38 @@ async def get_waqi_stations(lat: float, lon: float, radius_km: float = 25):
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
         summaries = await _station_summaries(client, lat, lon, radius_km)
         return await _enrich_stations(client, summaries)
+
+
+async def get_waqi_route_stations(points: list[tuple[float, float]], radius_km: float = 25):
+    """Fetch station AQI summaries around a route corridor with one WAQI request."""
+    if not points:
+        return []
+    center_lat = sum(point[0] for point in points) / len(points)
+    lat_pad = radius_km / 111.32
+    lon_pad = radius_km / (111.32 * max(abs(math.cos(math.radians(center_lat))), 0.01))
+    north = min(90.0, max(point[0] for point in points) + lat_pad)
+    south = max(-90.0, min(point[0] for point in points) - lat_pad)
+    east = min(180.0, max(point[1] for point in points) + lon_pad)
+    west = max(-180.0, min(point[1] for point in points) - lon_pad)
+    bounds = f"{north},{west},{south},{east}"
+
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        markers = await _get_json(client, "/v2/map/bounds/", {
+            "latlng": bounds,
+            "token": _token(),
+        })
+
+    stations = []
+    for marker in markers:
+        try:
+            station = {
+                "uid": int(marker["uid"]),
+                "latitude": float(marker["lat"]),
+                "longitude": float(marker["lon"]),
+                "aqi": _numeric_aqi(marker.get("aqi")),
+            }
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if station["aqi"] is not None:
+            stations.append(station)
+    return stations

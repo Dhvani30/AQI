@@ -114,15 +114,36 @@ def _route_station_ids(routes, maximum=30):
 
 
 def _shared_station_cache(routes, cutoff, station_ids):
-    """Materialize station observations/forecasts once per requested target hour."""
-    targets = set()
+    """Load only stations that can contribute to each target-hour estimate."""
+    targets: dict[pd.Timestamp, set[int]] = {}
+    coordinates = exposure.spatial._load_station_coordinates()
+    if station_ids and not coordinates.empty:
+        coordinates = coordinates.loc[coordinates["station_id"].isin(station_ids)].copy()
+    else:
+        coordinates = coordinates.iloc[0:0]
+
     for route in routes:
         for segment in split_route(route, segment_m=500):
             departure = _utc(route["depart_at"])
             arrival = departure + pd.Timedelta(seconds=float(segment["cumulative_time_s"]))
-            targets.add(pd.Timestamp(arrival).round("h"))
-    return {target.isoformat(): exposure.forecast_source.get_station_aqi(cutoff, target, station_ids)
-            for target in sorted(targets)}
+            target = pd.Timestamp(arrival).round("h")
+            nearby_ids = targets.setdefault(target, set())
+            if coordinates.empty:
+                continue
+            distances = exposure.spatial.haversine_km(
+                segment["midpoint"][0], segment["midpoint"][1],
+                coordinates["latitude"].to_numpy(), coordinates["longitude"].to_numpy(),
+            )
+            nearby_ids.update(
+                coordinates.loc[distances <= 25, "station_id"].astype(int).tolist()
+            )
+
+    return {
+        target.isoformat(): exposure.forecast_source.get_station_aqi(
+            cutoff, target, sorted(nearby_ids)
+        )
+        for target, nearby_ids in sorted(targets.items())
+    }
 
 
 def compare_routes(origin, destination, depart_at, as_of, travel_mode="car") -> dict:

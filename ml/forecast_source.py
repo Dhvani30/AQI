@@ -45,6 +45,21 @@ def _observed_before(as_of_iso: str, station_ids: tuple[int, ...]) -> dict[int, 
     return result
 
 
+@lru_cache(maxsize=4096)
+def _observed_station_before(as_of_iso: str, station_id: int) -> float | None:
+    """Cache per-station reads so route target hours reuse the same parquet result."""
+    path = CLEAN_DIR / f"station_id={station_id}" / "part-0.parquet"
+    if not path.exists():
+        return None
+    try:
+        frame = pd.read_parquet(path, columns=["timestamp", "aqi_pm25"])
+        frame["timestamp"] = pd.to_datetime(frame["timestamp"], utc=True, errors="coerce")
+        frame = frame.loc[(frame.timestamp < pd.Timestamp(as_of_iso)) & frame.aqi_pm25.notna()]
+        return float(frame.iloc[-1].aqi_pm25) if not frame.empty else None
+    except (OSError, ValueError, KeyError, IndexError):
+        return None
+
+
 _forecast_cache: dict[tuple[int, str], pd.DataFrame | str] = {}
 
 
@@ -57,6 +72,21 @@ def _forecast_for_station(station_id: int, as_of: pd.Timestamp):
         except Exception as exc:
             _forecast_cache[key] = f"Error: {type(exc).__name__}"
     return _forecast_cache[key]
+
+
+@lru_cache(maxsize=4096)
+def _forecast_hour_values(station_id: int, as_of_iso: str) -> dict[str, float]:
+    """Index one station forecast once instead of parsing/searching it per route hour."""
+    prediction = _forecast_for_station(station_id, pd.Timestamp(as_of_iso))
+    if not isinstance(prediction, pd.DataFrame) or not {"timestamp", "aqi"}.issubset(prediction.columns):
+        return {}
+    timestamps = pd.to_datetime(prediction["timestamp"], utc=True, errors="coerce").dt.round("h")
+    values = pd.to_numeric(prediction["aqi"], errors="coerce")
+    indexed: dict[str, float] = {}
+    for timestamp, value in zip(timestamps, values):
+        if pd.notna(timestamp) and pd.notna(value) and np.isfinite(float(value)):
+            indexed[timestamp.floor("h").isoformat()] = float(value)
+    return indexed
 
 
 def get_station_aqi(as_of, target_time, station_ids=None) -> dict[int, dict[str, float | str]]:
@@ -74,24 +104,18 @@ def get_station_aqi(as_of, target_time, station_ids=None) -> dict[int, dict[str,
         station_ids = tuple(pd.read_csv(STATION_TABLE, usecols=["station_id"]).station_id.dropna().astype(int))
     else:
         station_ids = tuple(sorted({int(sid) for sid in station_ids}))
-    observed = _observed_before(cutoff.isoformat(), station_ids)
+    cutoff_iso = cutoff.isoformat()
     in_forecast_window = cutoff < target <= cutoff + pd.Timedelta(hours=24)
     values: dict[int, dict[str, float | str]] = {}
-    for station_id, observed_value in observed.items():
+    target_iso = target.isoformat()
+    for station_id in station_ids:
+        observed_value = _observed_station_before(cutoff_iso, station_id)
+        if observed_value is None:
+            continue
         if in_forecast_window:
-            prediction = _forecast_for_station(station_id, cutoff)
-            if isinstance(prediction, pd.DataFrame) and {"timestamp", "aqi"}.issubset(prediction.columns):
-                # The model's source grid is at :30 past the hour; round its
-                # prediction timestamps to the same wall-clock bins as route arrivals.
-                forecast_times = pd.to_datetime(prediction["timestamp"], utc=True, errors="coerce").dt.round("h")
-                matches = prediction.loc[forecast_times == target, "aqi"]
-                if not matches.empty:
-                    try:
-                        forecast_value = float(matches.iloc[0])
-                    except (TypeError, ValueError, OverflowError):
-                        forecast_value = float("nan")
-                    if np.isfinite(forecast_value):
-                        values[station_id] = {"aqi": forecast_value, "source": "forecast"}
-                        continue
+            forecast_value = _forecast_hour_values(station_id, cutoff_iso).get(target_iso)
+            if forecast_value is not None:
+                values[station_id] = {"aqi": forecast_value, "source": "forecast"}
+                continue
         values[station_id] = {"aqi": float(observed_value), "source": "observed"}
     return values
